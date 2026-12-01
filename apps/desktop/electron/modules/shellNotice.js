@@ -4,11 +4,12 @@
 // changes something. It renders inside the topbar window that already spans the display, so
 // there is no second always-on-top window and the reserved work area never moves.
 
-const { raiseTopBar } = require('./topBarZOrder')
+const { raiseTopBar, createDeferredPassiveRestore } = require('./topBarZOrder')
 
 const DEFAULT_TIMEOUT_MS = 7000
 
 let toTopbars = null
+let topbarProvider = null
 let current = null
 let pendingAction = null
 let pendingConfirm = null
@@ -19,6 +20,10 @@ let topbarsRaised = false
 
 function start(_broadcast, broadcastToTopbars) {
   toTopbars = typeof broadcastToTopbars === 'function' ? broadcastToTopbars : null
+}
+
+function setTopbarProvider(fn) {
+  topbarProvider = typeof fn === 'function' ? fn : null
 }
 
 function send(channel, payload) {
@@ -34,14 +39,11 @@ function cursorDisplayId() {
   }
 }
 
-// A notice is drawn by the topbar, which sits at normal z-order, so anything the user has
-// open can cover it. Raise the bars that carry one and put them back afterwards -- the
-// restore is the same one the launcher uses, so it declines to lower a bar the launcher or
-// alt-tab is still holding up.
-function raiseTopbars(raised) {
-  if (raised === topbarsRaised) return
+function listTopbars() {
+  if (topbarProvider) return topbarProvider()
   try {
     const { BrowserWindow } = require('electron')
+    const windows = []
     for (const win of BrowserWindow.getAllWindows()) {
       if (win.isDestroyed()) continue
       let mode = null
@@ -50,15 +52,45 @@ function raiseTopbars(raised) {
       } catch {
         continue
       }
-      if (mode !== 'topbar') continue
-      if (raised) raiseTopBar(win)
-      else if (typeof win.restorePassiveTopBar === 'function') win.restorePassiveTopBar()
-      else win.setAlwaysOnTop(false)
+      if (mode === 'topbar') windows.push(win)
     }
-    topbarsRaised = raised
+    return windows
   } catch {
-    topbarsRaised = false
+    return []
   }
+}
+
+function isTopbarHeldByRegion(win) {
+  const state = win.topBarState
+  if (!state) return false
+  return Boolean(state.activeRegion) || Boolean(state.passiveRestore && state.passiveRestore.isPending())
+}
+
+function lowerTopbars() {
+  if (!topbarsRaised) return
+  topbarsRaised = false
+  for (const win of listTopbars()) {
+    if (win.isDestroyed()) continue
+    if (isTopbarHeldByRegion(win)) continue
+    if (typeof win.restorePassiveTopBar === 'function') win.restorePassiveTopBar()
+    else win.setAlwaysOnTop(false)
+  }
+}
+
+const deferredLower = createDeferredPassiveRestore(lowerTopbars)
+
+function raiseTopbars(raised) {
+  if (raised) {
+    deferredLower.cancel()
+    for (const win of listTopbars()) {
+      if (win.isDestroyed()) continue
+      raiseTopBar(win)
+    }
+    topbarsRaised = true
+    return
+  }
+  if (!topbarsRaised) return
+  deferredLower.schedule()
 }
 
 // The topbar window is focusable: false, so a question on it can never receive a key press.
@@ -107,13 +139,13 @@ function runCallback(label, fn) {
 function hide() {
   clearDismissTimer()
   holdEscape(false)
-  raiseTopbars(false)
   const abandoned = pendingConfirm ? pendingCancel : null
   current = null
   pendingAction = null
   pendingConfirm = null
   pendingCancel = null
   send('notice/hide')
+  raiseTopbars(false)
   if (abandoned) runCallback('cancel', abandoned)
 }
 
@@ -183,6 +215,7 @@ module.exports = {
     },
   },
   start,
+  setTopbarProvider,
   show,
   dismiss,
 }

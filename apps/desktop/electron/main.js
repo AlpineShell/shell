@@ -167,7 +167,7 @@ const fixedSurfaceKeys = require('./modules/fixedSurfaceKeys')
 const touchpadGestures = require('./modules/touchpadGestures')
 const switcherWindows = require('./modules/switcherWindows')
 const shellSurfaces = require('./modules/shellSurfaces')
-const { sinkPassiveTopBar, raiseTopBar, isTopBarCoveredByFullscreenApp } = require('./modules/topBarZOrder')
+const { sinkPassiveTopBar, raiseTopBar, isTopBarCoveredByFullscreenApp, createDeferredPassiveRestore } = require('./modules/topBarZOrder')
 const activeDisplay = require('./modules/activeDisplay')
 const minimizeAll = require('./modules/minimizeAll')
 const virtualDesktops = require('./modules/virtualDesktops')
@@ -559,7 +559,10 @@ function forceShellBounds(shell) {
 
 function isTopBarRaised(shell) {
   if (shell.topBar.isDestroyed()) return false
-  return Boolean(shell.topBarState.activeRegion) || launcher.isLauncherActive(shell.topBar) || hookSurfaceOwnsTopBar(shell.topBar)
+  return Boolean(shell.topBarState.activeRegion)
+    || Boolean(shell.topBarState.passiveRestore && shell.topBarState.passiveRestore.isPending())
+    || launcher.isLauncherActive(shell.topBar)
+    || hookSurfaceOwnsTopBar(shell.topBar)
 }
 
 function createTopBarWindow(display) {
@@ -596,6 +599,7 @@ function createTopBarWindow(display) {
     closeGraceTimer: null,
     menuFocusable: false,
     menuFocusReturnTarget: 0,
+    passiveRestore: null,
   }
   win.topBarState = state
 
@@ -657,10 +661,26 @@ function createTopBarWindow(display) {
     placeWindow(win, { x: db.x, y: db.y, width: db.width, height })
   }
 
+  const sinkToPassiveState = () => {
+    win.setAlwaysOnTop(false)
+    win.restoreFullBounds()
+    sinkTopBar(shellForTopBar(win))
+  }
+
+  const passiveRestore = createDeferredPassiveRestore(() => {
+    if (win.isDestroyed()) return
+    if (state.activeRegion || launcher.isLauncherActive(win) || hookSurfaceOwnsTopBar(win)) return
+    sinkToPassiveState()
+    evaluateTopBarInteraction(win, state)
+  })
+  state.passiveRestore = passiveRestore
+  win.cancelPendingPassiveRestore = () => passiveRestore.cancel()
+
   win.restorePassiveTopBar = () => {
     if (win.isDestroyed()) return
     if (launcher.isLauncherActive(win)) return
     if (hookSurfaceOwnsTopBar(win)) return
+    passiveRestore.cancel()
     clearCloseGrace(state)
     state.activeRegion = null
     state.menuFocusable = false
@@ -728,16 +748,20 @@ function createTopBarWindow(display) {
     if (hookSurfaceOwnsTopBar(win)) return
     if (event.sender !== win.webContents) return
     if (region) {
+      passiveRestore.cancel()
       state.activeRegion = region
       win.setRaisedBounds(region.bottom)
       raiseTopBar(win)
     } else {
       clearCloseGrace(state)
+      const hadActiveRegion = Boolean(state.activeRegion)
       state.activeRegion = null
       applyMenuFocus(false)
-      win.setAlwaysOnTop(false)
-      win.restoreFullBounds()
-      sinkTopBar(shellForTopBar(win))
+      if (hadActiveRegion) {
+        passiveRestore.schedule()
+      } else if (!passiveRestore.isPending()) {
+        sinkToPassiveState()
+      }
     }
     win.watchInputWhileRegionArmed(Boolean(region))
     evaluateTopBarInteraction(win, state)
@@ -772,6 +796,7 @@ function createTopBarWindow(display) {
     if (blurPlan.closeMenu) closeActiveMenu(win, state)
   })
   win.on('closed', () => {
+    passiveRestore.cancel()
     clearCloseGrace(state)
     ipcMain.removeListener('topbar/set-active-region', onSetActiveRegion)
     ipcMain.removeListener('topbar/set-menu-focus', onSetMenuFocus)
