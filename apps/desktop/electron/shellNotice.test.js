@@ -1,14 +1,35 @@
-import { describe, expect, it, beforeEach, vi } from 'vitest'
+import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest'
 
 const { default: notice } = await import('./modules/shellNotice.js')
+const { default: topBarZOrder } = await import('./modules/topBarZOrder.js')
+
+const { PASSIVE_RESTORE_DELAY_MS } = topBarZOrder
 
 let sent
 
+function fakeTopBar(overrides = {}) {
+  return {
+    isDestroyed: () => false,
+    setAlwaysOnTop: vi.fn(),
+    isAlwaysOnTop: () => true,
+    cancelPendingPassiveRestore: vi.fn(),
+    restorePassiveTopBar: vi.fn(),
+    topBarState: { activeRegion: null, passiveRestore: { isPending: () => false } },
+    ...overrides,
+  }
+}
+
 beforeEach(() => {
   sent = []
+  notice.setTopbarProvider(null)
   notice.start(null, (channel, payload) => sent.push({ channel, payload }))
   notice.handlers['notice/dismiss']()
   sent = []
+})
+
+afterEach(() => {
+  notice.setTopbarProvider(null)
+  vi.useRealTimers()
 })
 
 const lastShown = () => sent.filter((e) => e.channel === 'notice/show').at(-1)?.payload
@@ -75,5 +96,50 @@ describe('shellNotice confirmations', () => {
     vi.advanceTimersByTime(50)
     expect(sent.at(-1).channel).toBe('notice/hide')
     vi.useRealTimers()
+  })
+})
+
+describe('shellNotice topbar z-order', () => {
+  it('waits for the close animation before lowering the topbar when a notice hides', () => {
+    vi.useFakeTimers()
+    const topBar = fakeTopBar()
+    notice.setTopbarProvider(() => [topBar])
+
+    notice.show({ id: 'x', message: 'done', timeoutMs: 0 })
+    notice.handlers['notice/dismiss']()
+
+    expect(topBar.restorePassiveTopBar).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(PASSIVE_RESTORE_DELAY_MS - 1)
+    expect(topBar.restorePassiveTopBar).not.toHaveBeenCalled()
+
+    vi.advanceTimersByTime(1)
+    expect(topBar.restorePassiveTopBar).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancels the pending lower when another notice appears during the close animation', () => {
+    vi.useFakeTimers()
+    const topBar = fakeTopBar()
+    notice.setTopbarProvider(() => [topBar])
+
+    notice.show({ id: 'first', message: 'first', timeoutMs: 0 })
+    notice.handlers['notice/dismiss']()
+    vi.advanceTimersByTime(100)
+    notice.show({ id: 'second', message: 'second', timeoutMs: 0 })
+
+    vi.advanceTimersByTime(PASSIVE_RESTORE_DELAY_MS)
+    expect(topBar.restorePassiveTopBar).not.toHaveBeenCalled()
+  })
+
+  it('leaves the topbar raised when a menu owns a region as the notice finishes hiding', () => {
+    vi.useFakeTimers()
+    const topBar = fakeTopBar()
+    notice.setTopbarProvider(() => [topBar])
+
+    notice.show({ id: 'x', message: 'done', timeoutMs: 0 })
+    notice.handlers['notice/dismiss']()
+    topBar.topBarState.activeRegion = { top: 24, bottom: 200, left: 0, right: 300 }
+
+    vi.advanceTimersByTime(PASSIVE_RESTORE_DELAY_MS)
+    expect(topBar.restorePassiveTopBar).not.toHaveBeenCalled()
   })
 })

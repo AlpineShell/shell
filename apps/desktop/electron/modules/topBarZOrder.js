@@ -1,6 +1,7 @@
 const { coversMonitor } = require('./windowCornerPolicy')
 
 const HWND_BOTTOM = 1
+const PASSIVE_RESTORE_DELAY_MS = 300
 const SWP_NOSIZE = 0x0001
 const SWP_NOMOVE = 0x0002
 const SWP_NOACTIVATE = 0x0010
@@ -132,7 +133,34 @@ function releaseImeOwnership(topBarWin) {
   }
 }
 
+function createDeferredPassiveRestore(restore, delayMs = PASSIVE_RESTORE_DELAY_MS) {
+  let timer = null
+
+  function cancel() {
+    if (!timer) return
+    clearTimeout(timer)
+    timer = null
+  }
+
+  function schedule() {
+    cancel()
+    timer = setTimeout(() => {
+      timer = null
+      restore()
+    }, delayMs)
+  }
+
+  function isPending() {
+    return timer !== null
+  }
+
+  return { schedule, cancel, isPending }
+}
+
 function raiseTopBar(topBarWin, releaseInputMethodWindow = releaseImeOwnership) {
+  if (typeof topBarWin.cancelPendingPassiveRestore === 'function') {
+    topBarWin.cancelPendingPassiveRestore()
+  }
   topBarWin.setAlwaysOnTop(true, 'screen-saver')
   if (topBarWin.isAlwaysOnTop()) return
   releaseInputMethodWindow(topBarWin)
@@ -165,9 +193,11 @@ function isTopBarCoveredByFullscreenApp(topBarWin, isShellSurface) {
 
 module.exports = {
   HWND_BOTTOM,
+  PASSIVE_RESTORE_DELAY_MS,
   planPassiveTopBarOrder,
   isFullscreenForegroundForDisplay,
   sinkPassiveTopBar,
+  createDeferredPassiveRestore,
   raiseTopBar,
   isTopBarCoveredByFullscreenApp,
 }

@@ -1,7 +1,14 @@
 import { describe, it, expect, vi } from 'vitest'
 import topBarZOrder from './topBarZOrder.js'
 
-const { HWND_BOTTOM, planPassiveTopBarOrder, isFullscreenForegroundForDisplay, raiseTopBar } = topBarZOrder
+const {
+  HWND_BOTTOM,
+  PASSIVE_RESTORE_DELAY_MS,
+  planPassiveTopBarOrder,
+  isFullscreenForegroundForDisplay,
+  createDeferredPassiveRestore,
+  raiseTopBar,
+} = topBarZOrder
 
 function topBarThatGoesTopmostOn(attempt) {
   let calls = 0
@@ -33,6 +40,68 @@ describe('raiseTopBar', () => {
     expect(win.setAlwaysOnTop).toHaveBeenCalledTimes(2)
     expect(win.setAlwaysOnTop).toHaveBeenLastCalledWith(true, 'screen-saver')
     expect(win.isAlwaysOnTop()).toBe(true)
+  })
+
+  it('cancels a pending passive restore before raising the bar again', () => {
+    const cancelPendingPassiveRestore = vi.fn()
+    const win = { ...topBarThatGoesTopmostOn(1), cancelPendingPassiveRestore }
+
+    raiseTopBar(win, vi.fn())
+
+    expect(cancelPendingPassiveRestore).toHaveBeenCalledTimes(1)
+    expect(win.setAlwaysOnTop).toHaveBeenCalledWith(true, 'screen-saver')
+  })
+})
+
+describe('createDeferredPassiveRestore', () => {
+  it('keeps the topbar raised until the close animation finishes before sinking', () => {
+    vi.useFakeTimers()
+    const restore = vi.fn()
+    const deferred = createDeferredPassiveRestore(restore)
+
+    deferred.schedule()
+    expect(deferred.isPending()).toBe(true)
+
+    vi.advanceTimersByTime(PASSIVE_RESTORE_DELAY_MS - 1)
+    expect(restore).not.toHaveBeenCalled()
+    expect(deferred.isPending()).toBe(true)
+
+    vi.advanceTimersByTime(1)
+    expect(restore).toHaveBeenCalledTimes(1)
+    expect(deferred.isPending()).toBe(false)
+    vi.useRealTimers()
+  })
+
+  it('cancels a pending sink when another menu or surface takes the bar back', () => {
+    vi.useFakeTimers()
+    const restore = vi.fn()
+    const deferred = createDeferredPassiveRestore(restore)
+
+    deferred.schedule()
+    vi.advanceTimersByTime(100)
+    deferred.cancel()
+    expect(deferred.isPending()).toBe(false)
+
+    vi.advanceTimersByTime(PASSIVE_RESTORE_DELAY_MS)
+    expect(restore).not.toHaveBeenCalled()
+    vi.useRealTimers()
+  })
+
+  it('restarts the close delay when scheduled again before firing', () => {
+    vi.useFakeTimers()
+    const restore = vi.fn()
+    const deferred = createDeferredPassiveRestore(restore)
+
+    deferred.schedule()
+    vi.advanceTimersByTime(200)
+    deferred.schedule()
+
+    vi.advanceTimersByTime(200)
+    expect(restore).not.toHaveBeenCalled()
+
+    vi.advanceTimersByTime(100)
+    expect(restore).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
   })
 })
 
