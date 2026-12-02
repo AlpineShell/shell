@@ -84,8 +84,10 @@ export default function LauncherPanel({ mode }: { mode?: string }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
+  const [belowPanel, setBelowPanel] = useState<HTMLDivElement | null>(null)
+  const [closing, setClosing] = useState(false)
 
-  const surfaceId = useLauncherSurface(panelRef, bodyRef, width, BAR_BOTTOM, view.kind === "search" ? searchPanelMaxHeight() : 0)
+  const surfaceId = useLauncherSurface(panelRef, bodyRef, width, BAR_BOTTOM, view.kind === "search" ? searchPanelMaxHeight() : 0, belowPanel)
   const superseded = useSurfaceSuperseded(surfaceId)
   const settingValues = useSettingsValues(VALUE_ENTRIES)
   const powerConfirm = usePowerConfirm()
@@ -103,6 +105,8 @@ export default function LauncherPanel({ mode }: { mode?: string }) {
     const frame = requestAnimationFrame(() => inputRef.current?.focus())
     return () => cancelAnimationFrame(frame)
   }, [focusRequest])
+
+  useEffect(() => window.launcher.onStartClose(() => setClosing(true)), [])
 
   useEffect(() => {
     if (emojiCapture) return
@@ -271,6 +275,7 @@ export default function LauncherPanel({ mode }: { mode?: string }) {
     if (event.key === "Escape") {
       event.preventDefault()
       if (actionsOpen) closeActions()
+      else if (view.kind === "clipboard" && query !== "") changeQuery("")
       else if (view.kind !== "search" && !openedOnView) exitView()
       else window.launcher.hide({ restoreFocus: true })
       return
@@ -313,7 +318,7 @@ export default function LauncherPanel({ mode }: { mode?: string }) {
         />
       )
     }
-    if (view.kind === "clipboard") return <ClipboardView query={query} darkText={darkText} registerKeys={registerViewKeys} />
+    if (view.kind === "clipboard") return <ClipboardView query={query} darkText={darkText} previewSlot={belowPanel} registerKeys={registerViewKeys} />
     if (rows.length === 0) return null
     return (
       <>
@@ -370,6 +375,14 @@ export default function LauncherPanel({ mode }: { mode?: string }) {
           {content}
         </div>
       </div>
+      {view.kind === "clipboard" && (
+        <div
+          ref={setBelowPanel}
+          className="absolute"
+          style={{ top: BAR_BOTTOM, left: "50%", width, transform: "translateX(-50%)", visibility: closing ? "hidden" : undefined }}
+          onMouseDown={(event) => event.stopPropagation()}
+        />
+      )}
     </div>,
     document.body
   )

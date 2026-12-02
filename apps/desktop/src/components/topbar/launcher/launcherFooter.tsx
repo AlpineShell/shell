@@ -6,12 +6,12 @@ const SHORTCUT_LABELS: Record<NonNullable<LauncherAction["shortcut"]> | "actions
   actions: "Ctrl K",
 }
 
+export function KeyHint({ label, darkText }: { label: string; darkText: boolean }) {
+  return <kbd className={`shrink-0 rounded px-1.5 py-px font-sans text-[10px] leading-4 ${launcherColors(darkText).chip}`}>{label}</kbd>
+}
+
 export function KeyChip({ shortcut, darkText }: { shortcut: keyof typeof SHORTCUT_LABELS; darkText: boolean }) {
-  return (
-    <kbd className={`shrink-0 rounded px-1.5 py-px font-sans text-[10px] leading-4 ${launcherColors(darkText).chip}`}>
-      {SHORTCUT_LABELS[shortcut]}
-    </kbd>
-  )
+  return <KeyHint label={SHORTCUT_LABELS[shortcut]} darkText={darkText} />
 }
 
 interface LauncherFooterProps {

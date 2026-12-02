@@ -289,8 +289,12 @@ contextBridge.exposeInMainWorld('smartScreen', {
 contextBridge.exposeInMainWorld('clipboardHistory', {
   entries: () => ipcRenderer.invoke('clipboard/history-get'),
   visual: (id) => ipcRenderer.invoke('clipboard/history-visual', id),
+  picture: (id) => ipcRenderer.invoke('clipboard/history-picture', id),
   restore: (id) => ipcRenderer.invoke('clipboard/history-restore', id),
+  restoreImageText: (id) => ipcRenderer.invoke('clipboard/history-restore-image-text', id),
+  readImageText: (id) => ipcRenderer.invoke('clipboard/history-read-image-text', id),
   remove: (id) => ipcRenderer.invoke('clipboard/history-remove', id),
+  undoRemove: () => ipcRenderer.invoke('clipboard/history-undo-remove'),
   pin: (id, pinned) => ipcRenderer.invoke('clipboard/history-pin', id, pinned),
   clear: () => ipcRenderer.invoke('clipboard/history-clear'),
   onChanged: (callback) => {

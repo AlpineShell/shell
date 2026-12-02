@@ -9,7 +9,7 @@ const CLIPBOARD_TAGS: { id: ClipboardTagId; label: string; kind: ClipboardEntryK
 
 function searchableText(entry: ClipboardHistoryEntry): string {
   if (entry.kind === 'files') return entry.files.join('\n')
-  if (entry.kind === 'image') return ''
+  if (entry.kind === 'image') return entry.imageText ?? ''
   return entry.text
 }
 

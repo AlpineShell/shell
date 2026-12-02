@@ -1,4 +1,4 @@
-const { isPublicWebAddress, knownPreviewImageAddress, previewImageAddress, pageIconAddress } = require('./linkPreviewPolicy')
+const { isPublicWebAddress, knownPreviewImageAddress, previewImageAddress, pageIconAddress, pageTitle, pageDescription } = require('./linkPreviewPolicy')
 const { previewSession } = require('./linkPreviewSession')
 const { snapshotPage } = require('./linkPageSnapshot')
 
@@ -74,10 +74,17 @@ async function readImage(url, fit, signal) {
   }
 }
 
-async function previewFromPage(url, signal) {
+const NO_PAGE_DETAILS = Object.freeze({ title: null, description: null, imageAddress: null, iconAddress: null })
+
+async function pageDetails(url, signal) {
   const page = await readPageHead(url, signal)
-  if (!page) return null
-  return (await readImage(previewImageAddress(page.html, page.pageUrl), 'cover', signal)) ?? { iconAddress: pageIconAddress(page.html, page.pageUrl) }
+  if (!page) return NO_PAGE_DETAILS
+  return {
+    title: pageTitle(page.html),
+    description: pageDescription(page.html),
+    imageAddress: previewImageAddress(page.html, page.pageUrl),
+    iconAddress: pageIconAddress(page.html, page.pageUrl),
+  }
 }
 
 async function withTimeout(load) {
@@ -92,12 +99,18 @@ async function withTimeout(load) {
   }
 }
 
-async function fetchWebsitePreview(url) {
-  const found = await withTimeout(async (signal) => (await readImage(knownPreviewImageAddress(url), 'cover', signal)) ?? (await previewFromPage(url, signal)))
-  if (found?.data) return found
+async function previewPicture(url, details) {
+  const cover = await withTimeout(async (signal) => (await readImage(knownPreviewImageAddress(url), 'cover', signal)) ?? (await readImage(details.imageAddress, 'cover', signal)))
+  if (cover) return cover
   const snapshot = await snapshotPage(url)
   if (snapshot) return snapshot
-  return found?.iconAddress ? withTimeout((signal) => readImage(found.iconAddress, 'icon', signal)) : null
+  return details.iconAddress ? withTimeout((signal) => readImage(details.iconAddress, 'icon', signal)) : null
+}
+
+async function fetchWebsitePreview(url) {
+  const details = (await withTimeout((signal) => pageDetails(url, signal))) ?? NO_PAGE_DETAILS
+  const picture = await previewPicture(url, details)
+  return { picture, page: { title: details.title, description: details.description } }
 }
 
 module.exports = { fetchWebsitePreview }

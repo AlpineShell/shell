@@ -6,6 +6,7 @@ const {
   MAX_IMAGE_ENTRIES,
   addEntry,
   removeEntry,
+  restoreEntry,
   clearUnpinned,
   findEntry,
   findSameContent,
@@ -123,6 +124,19 @@ describe('isWorthKeeping', () => {
   })
 })
 
+describe('restoreEntry', () => {
+  it('puts a deleted entry back where it was', () => {
+    const entries = [textEntry('1', 'a'), textEntry('3', 'c')]
+    expect(restoreEntry(entries, textEntry('2', 'b'), 1).map((entry) => entry.id)).toEqual(['1', '2', '3'])
+    expect(restoreEntry(entries, textEntry('2', 'b'), 9).map((entry) => entry.id)).toEqual(['1', '3', '2'])
+  })
+
+  it('leaves the list alone when the same content was copied again meanwhile', () => {
+    const entries = [textEntry('4', 'b')]
+    expect(restoreEntry(entries, textEntry('2', 'b'), 0)).toBe(entries)
+  })
+})
+
 describe('summarizeEntries', () => {
   it('sends a shortened preview of long text and leaves out rich formats', () => {
     const entry = { ...textEntry('1', 'x'.repeat(5000)), html: '<b>x</b>' }
@@ -131,9 +145,25 @@ describe('summarizeEntries', () => {
     expect(summary).not.toHaveProperty('html')
   })
 
+  it('counts characters, words and lines of the whole text, not just the preview', () => {
+    const [summary] = summarizeEntries([textEntry('1', `${'word '.repeat(1000)}\nlast line\n`)])
+    expect(summary.counts).toEqual({ characters: 5011, words: 1002, lines: 2 })
+  })
+
+  it('sends the page title and description of a link, and the channels of a colour', () => {
+    const link = { ...textEntry('1', 'https://dock.cool', { kind: 'link', host: 'dock.cool', path: '' }), page: { title: 'Cooldock', description: 'A second Dock' } }
+    const bare = textEntry('2', 'https://example.com', { kind: 'link', host: 'example.com', path: '' })
+    const color = textEntry('3', 'rgb(0, 128, 255)', { kind: 'color', darkText: false })
+    const [linkSummary, bareSummary, colorSummary] = summarizeEntries([link, bare, color])
+    expect(linkSummary).toMatchObject({ title: 'Cooldock', description: 'A second Dock' })
+    expect(bareSummary).toMatchObject({ title: null, description: null })
+    expect(colorSummary.channels).toEqual([0, 128, 255])
+  })
+
   it('sends an image as its size and picture key, never the picture or the full image', () => {
     const [summary] = summarizeEntries([imageEntry('2', 'k')])
-    expect(summary).toEqual({ id: '2', kind: 'image', copiedAt: 1, pinned: false, appKey: null, visual: 'thumb-2', width: 10, height: 20 })
+    expect(summary).toEqual({ id: '2', kind: 'image', copiedAt: 1, pinned: false, appKey: null, visual: 'thumb-2', width: 10, height: 20, imageText: null })
+    expect(summarizeEntries([imageEntry('3', 'k', { imageText: 'Invoice 42' })])[0].imageText).toBe('Invoice 42')
   })
 
   it('sends links, colours and file lists with what their cards show', () => {

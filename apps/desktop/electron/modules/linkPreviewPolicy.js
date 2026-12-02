@@ -2,6 +2,11 @@ const PRIVATE_HOST_SUFFIXES = ['.localhost', '.local', '.lan', '.internal', '.in
 const SINGLE_USE_QUERY_KEYS = /^(?:token|access_token|id_token|refresh_token|code|key|api_?key|sig|signature|auth|session|session_?id|password|pwd|otp|magic|reset|invite|ticket|state|nonce)$/i
 const SINGLE_USE_PATH_SEGMENTS = /^(?:reset|reset-password|verify|verification|confirm|confirmation|magic|magic-link|unsubscribe|login|signin|sign-in|logout|signout|sign-out|activate|invite|invitation|oauth|authorize|callback)$/i
 const IMAGE_META_KEYS = ['og:image:secure_url', 'og:image', 'og:image:url', 'twitter:image', 'twitter:image:src']
+const TITLE_META_KEYS = ['og:title', 'twitter:title']
+const DESCRIPTION_META_KEYS = ['og:description', 'description', 'twitter:description']
+const TITLE_TAG = /<title\b[^>]*>([\s\S]*?)<\/title>/i
+const MAX_TITLE_LENGTH = 200
+const MAX_DESCRIPTION_LENGTH = 400
 const META_TAG = /<meta\b[^>]*>/gi
 const LINK_TAG = /<link\b[^>]*>/gi
 const ATTRIBUTE = /([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g
@@ -61,14 +66,35 @@ function attributesOf(tag) {
   return attributes
 }
 
-function metaImageCandidates(html) {
+function metaValues(html, keys) {
   const byKey = new Map()
   for (const tag of html.match(META_TAG) ?? []) {
     const attributes = attributesOf(tag)
     const key = (attributes.property ?? attributes.name ?? '').toLowerCase()
-    if (IMAGE_META_KEYS.includes(key) && attributes.content && !byKey.has(key)) byKey.set(key, attributes.content)
+    if (keys.includes(key) && attributes.content && !byKey.has(key)) byKey.set(key, attributes.content)
   }
-  return IMAGE_META_KEYS.map((key) => byKey.get(key)).filter(Boolean)
+  return keys.map((key) => byKey.get(key)).filter(Boolean)
+}
+
+function metaImageCandidates(html) {
+  return metaValues(html, IMAGE_META_KEYS)
+}
+
+function tidyText(value, maxLength) {
+  const tidy = (value ?? '').replace(/\s+/g, ' ').trim()
+  if (!tidy) return null
+  return tidy.length > maxLength ? `${tidy.slice(0, maxLength - 1).trimEnd()}…` : tidy
+}
+
+function pageTitle(html) {
+  const [fromMeta] = metaValues(html, TITLE_META_KEYS)
+  const fromTag = TITLE_TAG.exec(html)?.[1]
+  return tidyText(fromMeta ?? (fromTag ? decodeEntities(fromTag) : null), MAX_TITLE_LENGTH)
+}
+
+function pageDescription(html) {
+  const [description] = metaValues(html, DESCRIPTION_META_KEYS)
+  return tidyText(description, MAX_DESCRIPTION_LENGTH)
 }
 
 function linkImageCandidates(html) {
@@ -132,4 +158,4 @@ function previewImageAddress(html, pageUrl) {
   return null
 }
 
-module.exports = { isPublicWebAddress, canFetchPreview, knownPreviewImageAddress, previewImageAddress, pageIconAddress }
+module.exports = { isPublicWebAddress, canFetchPreview, knownPreviewImageAddress, previewImageAddress, pageIconAddress, pageTitle, pageDescription }

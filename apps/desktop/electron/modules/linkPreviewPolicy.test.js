@@ -1,7 +1,24 @@
 import { describe, it, expect } from 'vitest'
 import linkPreviewPolicy from './linkPreviewPolicy.js'
 
-const { isPublicWebAddress, canFetchPreview, knownPreviewImageAddress, previewImageAddress, pageIconAddress } = linkPreviewPolicy
+const { isPublicWebAddress, canFetchPreview, knownPreviewImageAddress, previewImageAddress, pageIconAddress, pageTitle, pageDescription } = linkPreviewPolicy
+
+describe('page title and description', () => {
+  it('prefers the Open Graph title and falls back to the title tag', () => {
+    expect(pageTitle('<title>Fallback</title><meta property="og:title" content="Cooldock &amp; widgets">')).toBe('Cooldock & widgets')
+    expect(pageTitle('<title>\n  GitHub  ·  Build software\n</title>')).toBe('GitHub · Build software')
+    expect(pageTitle('<p>no title</p>')).toBeNull()
+  })
+
+  it('takes the Open Graph description, then the plain one, and shortens a long one', () => {
+    expect(pageDescription('<meta name="description" content="Plain"><meta property="og:description" content="Social">')).toBe('Social')
+    expect(pageDescription('<meta name="description" content="Plain">')).toBe('Plain')
+    const long = pageDescription(`<meta name="description" content="${'word '.repeat(200)}">`)
+    expect(long).toHaveLength(400)
+    expect(long.endsWith('…')).toBe(true)
+    expect(pageDescription('<meta name="description" content="   ">')).toBeNull()
+  })
+})
 
 describe('pageIconAddress', () => {
   const PAGE = 'https://www.figma.com/'

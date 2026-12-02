@@ -4,11 +4,11 @@ import { availableFilter, clipboardFilterChips, entriesForFilter, matchesClipboa
 const BASE = { copiedAt: 1, pinned: false, appKey: null, visual: null }
 
 function text(id: string, value: string, extra: Partial<ClipboardHistoryEntryBase> = {}): ClipboardHistoryEntry {
-  return { ...BASE, id, kind: 'text', text: value, ...extra }
+  return { ...BASE, id, kind: 'text', text: value, counts: { characters: value.length, words: 1, lines: 1 }, ...extra }
 }
 
 function color(id: string, value: string): ClipboardHistoryEntry {
-  return { ...BASE, id, kind: 'color', text: value, darkText: false }
+  return { ...BASE, id, kind: 'color', text: value, darkText: false, channels: null }
 }
 
 function files(id: string, paths: string[]): ClipboardHistoryEntry {
@@ -68,5 +68,11 @@ describe('matchesClipboardQuery', () => {
     expect(matchesClipboardQuery({ ...color('4', '#fff'), appKey: 'figma' }, APPS, 'figma')).toBe(true)
     expect(matchesClipboardQuery(text('5', 'hello'), APPS, 'figma')).toBe(false)
     expect(matchesClipboardQuery(text('6', 'hello'), APPS, '   ')).toBe(true)
+  })
+
+  it('finds an image by the text read from it', () => {
+    const image = (imageText: string | null): ClipboardHistoryEntry => ({ ...BASE, id: '7', kind: 'image', width: 10, height: 10, imageText })
+    expect(matchesClipboardQuery(image('Invoice 2026-114'), APPS, 'invoice')).toBe(true)
+    expect(matchesClipboardQuery(image(null), APPS, 'invoice')).toBe(false)
   })
 })

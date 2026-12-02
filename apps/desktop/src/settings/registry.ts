@@ -38,6 +38,7 @@ import {
   Package,
   Paintbrush,
   Palette,
+  PanelBottom,
   PanelTop,
   Plug,
   Power,
@@ -1927,6 +1928,23 @@ export const SETTINGS_REGISTRY: SettingsEntry[] = [
     write: (value: boolean) => window.clipboardHistory.setPrefs({ websitePreviews: value }),
     subscribe: (listener: (value: boolean) => void) =>
       window.clipboardHistory.onPrefsChanged((prefs) => listener(prefs.websitePreviews)),
+    control: { kind: 'toggle' },
+  },
+  {
+    id: 'clipboard-preview',
+    label: 'Preview panel',
+    description: 'Show the selected copy in a larger panel under the clipboard.',
+    keywords: ['clipboard preview', 'preview panel', 'quick look', 'details', 'larger preview'],
+    icon: PanelBottom,
+    page: 'clipboard',
+    group: 'History',
+    order: 2,
+    applies: 'instant',
+    defaultValue: true,
+    read: () => window.clipboardHistory.prefs().then((prefs) => prefs.showPreview),
+    write: (value: boolean) => window.clipboardHistory.setPrefs({ showPreview: value }),
+    subscribe: (listener: (value: boolean) => void) =>
+      window.clipboardHistory.onPrefsChanged((prefs) => listener(prefs.showPreview)),
     control: { kind: 'toggle' },
   },
   {

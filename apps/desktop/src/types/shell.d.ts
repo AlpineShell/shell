@@ -145,6 +145,7 @@ type ShortcutBindingId =
   | 'openSettings'
   | 'openEmojiPicker'
   | 'openClipboardHistory'
+  | 'pasteImageText'
   | 'openDisplayModePicker'
   | 'takeScreenshot'
   | 'minimizeAll'
@@ -642,12 +643,18 @@ declare global {
 
   type ClipboardHistoryEntry = ClipboardHistoryEntryBase &
     (
-      | { kind: 'text' | 'code'; text: string }
-      | { kind: 'link'; text: string; host: string; path: string; previewFit: 'cover' | 'icon' }
-      | { kind: 'color'; text: string; darkText: boolean }
-      | { kind: 'image'; width: number; height: number }
+      | { kind: 'text' | 'code'; text: string; counts: ClipboardTextCounts }
+      | { kind: 'link'; text: string; host: string; path: string; previewFit: 'cover' | 'icon'; title: string | null; description: string | null }
+      | { kind: 'color'; text: string; darkText: boolean; channels: [number, number, number] | null }
+      | { kind: 'image'; width: number; height: number; imageText: string | null }
       | { kind: 'files'; files: string[]; fileCount: number }
     )
+
+  interface ClipboardTextCounts {
+    characters: number
+    words: number
+    lines: number
+  }
 
   type ClipboardEntryKind = ClipboardHistoryEntry['kind']
 
@@ -666,6 +673,7 @@ declare global {
   interface ClipboardPrefs {
     retention: ClipboardRetention
     websitePreviews: boolean
+    showPreview: boolean
   }
 
   type ClipboardTagId = 'colors' | 'files' | 'texts' | 'code' | 'links' | 'images'
@@ -2253,8 +2261,12 @@ declare global {
     clipboardHistory: {
       entries: () => Promise<ClipboardHistory>
       visual: (id: string) => Promise<string | null>
+      picture: (id: string) => Promise<string | null>
       restore: (id: string) => Promise<{ ok: boolean }>
+      restoreImageText: (id: string) => Promise<{ ok: boolean }>
+      readImageText: (id: string) => Promise<void>
       remove: (id: string) => Promise<ClipboardHistory>
+      undoRemove: () => Promise<{ id: string | null }>
       pin: (id: string, pinned: boolean) => Promise<ClipboardHistory>
       clear: () => Promise<ClipboardHistory>
       onChanged: (callback: (history: ClipboardHistory) => void) => () => void
