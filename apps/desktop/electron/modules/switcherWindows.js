@@ -120,4 +120,4 @@ async function describeAll() {
   return described
 }
 
-module.exports = { setExposedOwnWindows, isEligible, listHandles, describeAll }
+module.exports = { setExposedOwnWindows, isEligible, listHandles, describeWindow, describeAll, exeIcon }

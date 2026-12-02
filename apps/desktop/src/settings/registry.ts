@@ -237,6 +237,17 @@ export const SETTINGS_PAGES: SettingsPage[] = [
     order: 2,
   },
   {
+    id: 'clipboard',
+    route: 'clipboard',
+    label: 'Clipboard',
+    description: 'How long Alpine keeps what you copy',
+    keywords: ['clipboard', 'clipboard history', 'copy', 'paste', 'win v'],
+    icon: ClipboardList,
+    section: 'desktop',
+    kind: 'settings',
+    order: 3,
+  },
+  {
     id: 'battery',
     route: 'battery',
     label: 'Battery',
@@ -435,6 +446,10 @@ function toTilingMode(value: unknown): TilingMode {
 
 function toTilingDynamicLayout(value: unknown): TilingDynamicLayout {
   return value === 'columns' || value === 'master-stack' ? value : 'bsp'
+}
+
+function toClipboardRetention(value: unknown): ClipboardRetention {
+  return value === 'day' || value === 'week' || value === 'forever' ? value : 'month'
 }
 
 function toOversizedPlacement(value: unknown): string {
@@ -1858,6 +1873,61 @@ export const SETTINGS_REGISTRY: SettingsEntry[] = [
     order: 4,
     applies: 'instant',
     control: { kind: 'clipboard' },
+  },
+  {
+    id: 'clipboard',
+    label: 'Clipboard',
+    description: 'How long Alpine keeps what you copy',
+    keywords: ['clipboard settings', 'clipboard', 'copy history'],
+    icon: ClipboardList,
+    page: 'clipboard',
+    group: SETTINGS_PAGE_GROUP,
+    order: 0,
+    applies: 'instant',
+    control: { kind: 'navigate', path: 'clipboard' },
+  },
+  {
+    id: 'clipboard-retention',
+    label: 'Keep history for',
+    description: 'Pinned items stay until you unpin them.',
+    keywords: ['clipboard retention', 'clipboard history length', 'forget copies', 'delete old copies'],
+    icon: Clock,
+    page: 'clipboard',
+    group: 'History',
+    order: 0,
+    applies: 'instant',
+    defaultValue: 'month',
+    validate: toClipboardRetention,
+    read: () => window.clipboardHistory.prefs().then((prefs) => prefs.retention),
+    write: (value: string) => window.clipboardHistory.setPrefs({ retention: toClipboardRetention(value) }),
+    subscribe: (listener: (value: string) => void) =>
+      window.clipboardHistory.onPrefsChanged((prefs) => listener(prefs.retention)),
+    control: {
+      kind: 'select',
+      options: [
+        { value: 'day', label: '1 day' },
+        { value: 'week', label: '7 days' },
+        { value: 'month', label: '30 days' },
+        { value: 'forever', label: 'Forever' },
+      ],
+    },
+  },
+  {
+    id: 'clipboard-website-previews',
+    label: 'Website previews',
+    description: 'Show a preview of the page for each link you copy.',
+    keywords: ['website previews', 'link previews', 'page screenshot', 'open graph', 'og image', 'clipboard thumbnails'],
+    icon: Globe,
+    page: 'clipboard',
+    group: 'History',
+    order: 1,
+    applies: 'instant',
+    defaultValue: true,
+    read: () => window.clipboardHistory.prefs().then((prefs) => prefs.websitePreviews),
+    write: (value: boolean) => window.clipboardHistory.setPrefs({ websitePreviews: value }),
+    subscribe: (listener: (value: boolean) => void) =>
+      window.clipboardHistory.onPrefsChanged((prefs) => listener(prefs.websitePreviews)),
+    control: { kind: 'toggle' },
   },
   {
     id: 'power',

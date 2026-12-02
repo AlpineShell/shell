@@ -24,6 +24,7 @@ everything below.
 | Ridge | days shown (1/2/3), show Google Tasks | `electron/modules/clockPrefs.js` → `clock-prefs.json` |
 | Search | Search hotkey, show bookmarks, show browser tabs, maximum results | `electron/modules/launcherHotkey.js` → `launcher-hotkey.json`, `electron/modules/launcherPrefs.js` → `launcher-prefs.json` |
 | Window Tiling | enabled, mode, Win+Arrow snapping, drag-to-zone, dynamic layout, split ratios, gap, outer margin, keep-oversized, placement | `electron/modules/tiling.js` → `tiling.json` |
+| Clipboard | keep history for, website previews | `electron/modules/clipboardHistory.js` + `clipboardPrefs.js` → `clipboard-prefs.json` |
 | Battery | force battery saver, automatic, threshold %, dim displays, dim by %, dim external monitors, reduce background polling, throttle processes | `electron/modules/batterySaver.js` + `batterySaverPolicy.js` → `battery-saver-prefs.json` |
 | Wallpaper | wallpaper source and selection | `electron/modules/wallpaper.js` → `wallpaper.json` |
 | Input and language | default input method | Windows, `HKCU\Control Panel\International\User Profile`, through `electron/modules/keyboardLayout.js` |
@@ -45,9 +46,9 @@ the registry holds only the entries search needs to reach it.
 
 ### The page order this implies
 
-The registry declares 22 pages: the 21 routes `settingsRoutes.tsx` renders, plus one
+The registry declares 23 pages: the 22 routes `settingsRoutes.tsx` renders, plus one
 launcher-only page (below). Ridge added a page and System tray, folded into it, took one away,
-so the count did not move. The sidebar has four groups — Home, Personal, Devices, System —
+so the count did not move; Clipboard added one. The sidebar has four groups — Home, Personal, Devices, System —
 and every page in it is one click away.
 
 The order comes out of the A/B split above, not out of a claim about what people use.
@@ -512,7 +513,10 @@ test failure too.
 | `time-automatic` | instant | Sets the W32Time `Type` to `NTP` (`NT5DS` on a domain PC) or `NoSync` and resyncs. Behind a UAC prompt like the switch above. |
 | `time-sync` | instant | Starts W32Time and runs `w32tm /resync /force`. Behind a UAC prompt; it only moves the clock to the right time. |
 | `emoji` | instant | Inserts a character into whatever has focus. Nothing is stored. |
-| `clipboard-history` | instant | Pastes an earlier copy into whatever had focus. The history lives in memory only, so it is gone after a restart, and copies a password manager marks as private are never kept. |
+| `clipboard-history` | instant | Pastes an earlier copy into whatever had focus. Copies a password manager marks as private, copies made in a password manager and text that looks like a key, token or card number are never kept. |
+| `clipboard` | instant | A page-level entry; the clipboard settings each declare their own. |
+| `clipboard-retention` | instant | Shortening it deletes the copies older than the new limit at once, and they cannot come back, but a copy is something you made once and can make again, and pinned copies are never deleted. Lengthening it only keeps later copies longer. The history is sealed with Windows data protection under `clipboard-history` in the user data folder; without it Alpine keeps the history in memory only. |
+| `clipboard-website-previews` | instant | Whether copying a link gives its card a picture of the page. Alpine loads the start of the page, in a session of its own with no cookies, and takes the preview image the page names (`og:image`); a page that names none is opened once in a hidden window of that same session, which may not open windows, navigate on its own, redirect off the public web, download, play sound or ask for any permission, and photographed; failing both, the card shows the site's icon. No other service is involved, and nothing on the screen is captured. This is the one clipboard setting that sends something off the PC: the link's address goes to its website, and a page without a preview image runs its scripts in the hidden window. It skips addresses on the local network and links that look single-use (a reset, sign-in or invite link, or one carrying a token), because opening those can use them up. Turning it off stops new previews; the pictures already saved go with their copies. |
 | `power` | confirm | Shut down, restart, sign out and lock all end the session and can lose unsaved work in every app. The launcher's power submenu already asks a second time before running one. |
 | `restart-alpine-shell` | instant | Closes and reopens Ridge and the desktop, which puts every display's Ridge back after a dock or monitor change; other apps keep running and nothing is lost, so it asks nothing first. Only search shows it, as a row that runs on Enter or a click, and it is kept out of the launcher, which cannot run an action entry. Refused in development, from a portable run, during an update and during a test-out, whose helper would bring Explorer back while Alpine is away. |
 | `high-performance-gpu` | restart | Chromium picks its graphics adapter once, when the process starts: the `force_high_performance_gpu` switch and the Windows `UserGpuPreferences` value for the exe are both read then, so a change only takes effect after a restart. Off by default, because Ridge and the desktop always hold a window open, which keeps the discrete GPU of a hybrid-graphics laptop powered all day. Turning it on is for anyone whose animations stutter on the integrated chip, and turning it off again removes the Windows value. |

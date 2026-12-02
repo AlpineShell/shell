@@ -288,13 +288,22 @@ contextBridge.exposeInMainWorld('smartScreen', {
 
 contextBridge.exposeInMainWorld('clipboardHistory', {
   entries: () => ipcRenderer.invoke('clipboard/history-get'),
+  visual: (id) => ipcRenderer.invoke('clipboard/history-visual', id),
   restore: (id) => ipcRenderer.invoke('clipboard/history-restore', id),
   remove: (id) => ipcRenderer.invoke('clipboard/history-remove', id),
+  pin: (id, pinned) => ipcRenderer.invoke('clipboard/history-pin', id, pinned),
   clear: () => ipcRenderer.invoke('clipboard/history-clear'),
   onChanged: (callback) => {
     const handler = (_, data) => callback(data)
     ipcRenderer.on('clipboard/history-changed', handler)
     return () => ipcRenderer.removeListener('clipboard/history-changed', handler)
+  },
+  prefs: () => ipcRenderer.invoke('clipboard/prefs-get'),
+  setPrefs: (partial) => ipcRenderer.invoke('clipboard/prefs-set', partial),
+  onPrefsChanged: (callback) => {
+    const handler = (_, data) => callback(data)
+    ipcRenderer.on('clipboard/prefs-changed', handler)
+    return () => ipcRenderer.removeListener('clipboard/prefs-changed', handler)
   },
 })
 

@@ -632,9 +632,51 @@ declare global {
     | { kind: 'char'; value: string }
     | { kind: 'backspace' | 'enter' | 'escape' | 'left' | 'right' | 'up' | 'down' }
 
-  type ClipboardHistoryEntry =
-    | { id: string; kind: 'text'; copiedAt: number; text: string }
-    | { id: string; kind: 'image'; copiedAt: number; thumbnail: string; width: number; height: number }
+  interface ClipboardHistoryEntryBase {
+    id: string
+    copiedAt: number
+    pinned: boolean
+    appKey: string | null
+    visual: string | null
+  }
+
+  type ClipboardHistoryEntry = ClipboardHistoryEntryBase &
+    (
+      | { kind: 'text' | 'code'; text: string }
+      | { kind: 'link'; text: string; host: string; path: string; previewFit: 'cover' | 'icon' }
+      | { kind: 'color'; text: string; darkText: boolean }
+      | { kind: 'image'; width: number; height: number }
+      | { kind: 'files'; files: string[]; fileCount: number }
+    )
+
+  type ClipboardEntryKind = ClipboardHistoryEntry['kind']
+
+  interface ClipboardSourceApp {
+    name: string
+    icon: string | null
+  }
+
+  interface ClipboardHistory {
+    entries: ClipboardHistoryEntry[]
+    apps: Record<string, ClipboardSourceApp>
+  }
+
+  type ClipboardRetention = 'day' | 'week' | 'month' | 'forever'
+
+  interface ClipboardPrefs {
+    retention: ClipboardRetention
+    websitePreviews: boolean
+  }
+
+  type ClipboardTagId = 'colors' | 'files' | 'texts' | 'code' | 'links' | 'images'
+
+  type ClipboardFilter = 'history' | 'pinned' | ClipboardTagId
+
+  interface ClipboardFilterChip {
+    id: ClipboardFilter
+    label: string
+    count: number
+  }
 
   interface LauncherItem {
     id: number
@@ -1382,6 +1424,7 @@ declare global {
     | 'tray-icons'
     | 'tiling'
     | 'shortcuts'
+    | 'clipboard'
     | 'battery'
     | 'sound'
     | 'displays'
@@ -2208,11 +2251,16 @@ declare global {
       onChanged: (callback: (status: LicenceStatus) => void) => () => void
     }
     clipboardHistory: {
-      entries: () => Promise<ClipboardHistoryEntry[]>
+      entries: () => Promise<ClipboardHistory>
+      visual: (id: string) => Promise<string | null>
       restore: (id: string) => Promise<{ ok: boolean }>
-      remove: (id: string) => Promise<ClipboardHistoryEntry[]>
-      clear: () => Promise<ClipboardHistoryEntry[]>
-      onChanged: (callback: (entries: ClipboardHistoryEntry[]) => void) => () => void
+      remove: (id: string) => Promise<ClipboardHistory>
+      pin: (id: string, pinned: boolean) => Promise<ClipboardHistory>
+      clear: () => Promise<ClipboardHistory>
+      onChanged: (callback: (history: ClipboardHistory) => void) => () => void
+      prefs: () => Promise<ClipboardPrefs>
+      setPrefs: (partial: Partial<ClipboardPrefs>) => Promise<ClipboardPrefs>
+      onPrefsChanged: (callback: (prefs: ClipboardPrefs) => void) => () => void
     }
     launcher: {
       index: () => Promise<LauncherItem[]>

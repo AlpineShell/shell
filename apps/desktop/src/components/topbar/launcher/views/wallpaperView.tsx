@@ -56,7 +56,7 @@ function WallpaperCarousel({ wallpapers, selectedIndex, darkText, onPick }: { wa
             className="shrink-0 cursor-pointer"
             style={{ width: TILE_WIDTH }}
           >
-            <div className={`relative w-full aspect-video rounded-lg overflow-hidden bg-neutral-900 border-2 transition-colors ${index === selectedIndex ? selectedBorder : defaultBorder}`}>
+            <div className={`relative w-full aspect-video rounded-lg overflow-hidden bg-neutral-900 border-[1.5px] transition-colors ${index === selectedIndex ? selectedBorder : defaultBorder}`}>
               <img src={wallpaper.thumbnail} alt="" className="w-full h-full object-cover" draggable={false} />
               <div className="absolute left-0 right-0 bottom-0 px-2 py-1 bg-linear-to-t from-black/70 to-transparent">
                 <span className="text-[11px] text-white truncate block text-left">{wallpaper.name}</span>
