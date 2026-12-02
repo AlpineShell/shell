@@ -84,7 +84,7 @@ const SECTION_PAGE_LISTS: Record<SettingsSectionId, SettingsPageId[]> = {
   home: ['home'],
   devices: ['wifi', 'bluetooth', 'sound', 'displays', 'battery'],
   personalization: PERSONAL_SIDEBAR,
-  desktop: ['search', 'tiling', 'shortcuts'],
+  desktop: ['search', 'tiling', 'shortcuts', 'clipboard'],
   system: ['date-time', 'input', 'apps', 'updates', 'revert'],
   plugins: ['plugins'],
 }

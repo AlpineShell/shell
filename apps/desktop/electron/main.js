@@ -190,6 +190,7 @@ const { planStartupForLicence } = require('./licenceStartup')
 const trustedSenders = require('./trustedSenders')
 const pageUrls = require('./pageUrls')
 const { keepToShellPages } = require('./shellPageGuard')
+const { isPreviewSession } = require('./modules/linkPreviewSession')
 const {
   registerAppBar,
   unregisterAppBar,
@@ -276,7 +277,10 @@ function openInBrowser(url) {
   electronShell.openExternal(url).catch((e) => console.error('[main] could not open link:', e && e.message))
 }
 
-app.on('web-contents-created', (_event, contents) => keepToShellPages(contents, APP_LOCATION, openInBrowser))
+app.on('web-contents-created', (_event, contents) => {
+  if (isPreviewSession(contents.session)) return
+  keepToShellPages(contents, APP_LOCATION, openInBrowser)
+})
 
 function grantOnlyShellPermissions() {
   session.defaultSession.setPermissionRequestHandler((_contents, permission, callback) => callback(GRANTED_PERMISSIONS.has(permission)))

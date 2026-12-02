@@ -8,6 +8,7 @@ import AppsRunningPage from './appsRunningPage'
 import AppsStartupPage from './appsStartupPage'
 import BatteryPage from './batteryPage'
 import BluetoothSettingsPage from './bluetoothSettingsPage'
+import ClipboardPage from './clipboardPage'
 import DisplaysPage from './displaysPage'
 import InputPage from './inputPage'
 import DateTimePage from './dateTimePage'
@@ -37,6 +38,7 @@ export const SETTINGS_ROUTES: Record<string, SettingsRouteView> = {
   'date-time': () => <DateTimePage />,
   'tiling': () => <TilingPage />,
   'shortcuts': () => <ShortcutsPage />,
+  'clipboard': () => <ClipboardPage />,
   'battery': () => <BatteryPage />,
   'sound': () => <SoundPage />,
   'displays': () => <DisplaysPage />,
@@ -103,6 +105,7 @@ export const SETTINGS_ROUTE_COVERAGE: Record<string, SettingsRouteCoverage> = {
   },
   'date-time': { registryRows: true, renderedByThePage: ['time-zone', 'time-zone-automatic', 'time-automatic', 'time-sync'] },
   'tiling': { registryRows: true, renderedByThePage: [] },
+  'clipboard': { registryRows: true, renderedByThePage: [] },
   'battery': { registryRows: true, renderedByThePage: ['battery-saver'] },
   'sound': { registryRows: true, renderedByThePage: ['audio-output', 'audio-input'] },
   'displays': { registryRows: false, renderedByThePage: ['brightness'] },
