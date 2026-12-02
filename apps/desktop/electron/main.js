@@ -196,7 +196,10 @@ const {
   registerAppBar,
   unregisterAppBar,
   unregisterAll,
+  reassertAll,
   scheduleReassert,
+  refitWindowsToWorkAreas,
+  setExposedOwnWindows: setAppBarExposedOwnWindows,
   isSettingWorkArea,
 } = require('./modules/appbar')
 
@@ -834,6 +837,11 @@ function createShellForDisplay(display) {
 
   const shell = { desktop, topBar, display, topBarState: topBar.topBarState, desktopHosted: false }
   shells.set(display.id, shell)
+  try {
+    registerAppBar(topBar, display, TOP_BAR_HEIGHT)
+  } catch (err) {
+    console.error(`[main] Failed to register appbar on display ${display.id}:`, err)
+  }
   hostDesktopInShellWindow(shell)
   sinkTopBar(shell)
   return { desktop, topBar }
@@ -906,8 +914,9 @@ function putMisplacedShellsBack() {
 
 function reconcileShellsWithDisplays() {
   syncShellsToDisplays()
+  reassertAll()
   putMisplacedShellsBack()
-  scheduleReassert()
+  refitWindowsToWorkAreas()
 }
 
 let displaySettleTimers = []
@@ -1655,6 +1664,7 @@ function startShellMode(claimedTakeover = null) {
   tiling.setExposedOwnWindows(exposedOwnWindowHandles)
   winEvents.setExposedOwnWindows(exposedOwnWindowHandles)
   windowCoverage.setExposedOwnWindows(exposedOwnWindowHandles)
+  setAppBarExposedOwnWindows(exposedOwnWindowHandles)
   fixedSurfaceKeys.setArrangeableOwnWindows(arrangeableOwnWindowHandles)
   foregroundColor.setUnsampledWindows(settingsWindowHandles)
   displayModePicker.setShells(shells)
@@ -1731,7 +1741,7 @@ function startShellMode(claimedTakeover = null) {
 
   screen.on('display-added', (_event, newDisplay) => {
     console.log(`[main] Display added: ${newDisplay.id}`)
-    syncShellsToDisplays()
+    reconcileShellsWithDisplays()
     reconcileShellsOnceDisplaysSettle()
     if (powerThrottling) {
       setTimeout(() => powerThrottling.applyEcoQosToAllProcesses(), 1500)
@@ -1740,7 +1750,7 @@ function startShellMode(claimedTakeover = null) {
 
   screen.on('display-removed', (_event, oldDisplay) => {
     console.log(`[main] Display removed: ${oldDisplay.id}`)
-    syncShellsToDisplays()
+    reconcileShellsWithDisplays()
     reconcileShellsOnceDisplaysSettle()
   })
 
@@ -1755,7 +1765,7 @@ function startShellMode(claimedTakeover = null) {
     }
 
     console.log(`[main] Display metrics changed: ${display.id} [${changedMetrics.join(', ')}]`)
-    syncShellsToDisplays()
+    reconcileShellsWithDisplays()
     reconcileShellsOnceDisplaysSettle()
   })
 
