@@ -4,11 +4,14 @@ const koffi = require('koffi')
 const {
   addEntry,
   removeEntry,
+  restoreEntry,
   clearUnpinned,
   findEntry,
   findSameContent,
   setPinned,
   setVisual,
+  setPage,
+  setImageText,
   pruneExpired,
   isWorthKeeping,
   historySnapshot,
@@ -17,6 +20,7 @@ const {
 } = require('./clipboardHistoryList')
 const { canFetchPreview } = require('./linkPreviewPolicy')
 const { fetchWebsitePreview } = require('./linkPreviewFetch')
+const { readTextInImage } = require('./imageText')
 const { detectTextKind } = require('./clipboardKinds')
 const { isExcludedApp, looksSecret } = require('./clipboardCapturePolicy')
 const { DEFAULT_CLIPBOARD_PREFS, mergeClipboardPrefs, retentionMs, readClipboardPrefs, writeClipboardPrefs } = require('./clipboardPrefs')
@@ -40,6 +44,7 @@ const GlobalSize = kernel32.func('__stdcall', 'GlobalSize', 'size_t', ['uintptr_
 const POLL_INTERVAL_MS = 500
 const SAVE_DELAY_MS = 1000
 const PRUNE_INTERVAL_MS = 60 * 60 * 1000
+const UNDO_REMOVE_MS = 10_000
 const THUMBNAIL_MAX_WIDTH = 368
 const THUMBNAIL_MAX_HEIGHT = 248
 const MAX_IMAGE_PNG_BYTES = 8 * 1024 * 1024
@@ -59,13 +64,16 @@ let apps = {}
 let prefs = { ...DEFAULT_CLIPBOARD_PREFS }
 let store = createMemoryHistoryStore()
 let lastSequence = 0
+let clipboardShows = { sequence: 0, id: null }
 let reading = false
 let firstRead = true
 let saveTimer = null
 let privateFormatIds = []
 const previewsLoading = new Set()
+const imageTextsLoading = new Map()
 let historyPermissionFormatId = 0
 let broadcast = null
+let lastRemoved = null
 
 function electron() {
   return require('electron')
@@ -197,26 +205,90 @@ function remember(content, source) {
   return entries[0]
 }
 
+function hasWebsitePreview(entry) {
+  return entry.visual?.origin === 'website' && Boolean(entry.page)
+}
+
 function wantsWebsitePreview(entry) {
-  if (entry.kind !== 'link' || !prefs.websitePreviews || entry.visual?.origin === 'website') return false
+  if (entry.kind !== 'link' || !prefs.websitePreviews || hasWebsitePreview(entry)) return false
   return !previewsLoading.has(entry.id) && canFetchPreview(entry.text.trim())
 }
 
 async function loadWebsitePreview({ id, text }) {
   previewsLoading.add(id)
   try {
-    const image = await fetchWebsitePreview(text.trim())
+    const { picture, page } = await fetchWebsitePreview(text.trim())
     const entry = findEntry(entries, id)
-    if (!image || !entry || (image.fit === 'icon' && entry.visual)) return
-    const visual = storedVisual(image.data, image.type, 'website', image.fit)
-    if (!visual) return
-    entries = setVisual(entries, id, visual)
+    if (!entry) return
+    entries = setPage(entries, id, page)
+    const visual = picture && !(picture.fit === 'icon' && entry.visual) ? storedVisual(picture.data, picture.type, 'website', picture.fit) : null
+    if (visual) entries = setVisual(entries, id, visual)
     changed()
   } catch (e) {
     console.error('[clipboardHistory] website preview failed:', e.message)
   } finally {
     previewsLoading.delete(id)
   }
+}
+
+function wantsImageText(entry) {
+  return entry?.kind === 'image' && typeof entry.imageText !== 'string' && !imageTextsLoading.has(entry.id)
+}
+
+async function readAndKeepImageText(id, png) {
+  try {
+    const text = await readTextInImage(png)
+    if (!findEntry(entries, id)) return
+    entries = setImageText(entries, id, text ?? '')
+    changed()
+  } catch (e) {
+    console.error('[clipboardHistory] image text failed:', e.message)
+  } finally {
+    imageTextsLoading.delete(id)
+  }
+}
+
+function loadImageText(id) {
+  const pending = imageTextsLoading.get(id)
+  if (pending) return pending
+  const entry = findEntry(entries, id)
+  const png = wantsImageText(entry) ? store.readBlob(entry.payload?.blob) : null
+  if (!png) return Promise.resolve()
+  const loading = readAndKeepImageText(id, png)
+  imageTextsLoading.set(id, loading)
+  return loading
+}
+
+async function imageTextFor(id) {
+  await loadImageText(id)
+  const entry = findEntry(entries, id)
+  return entry?.kind === 'image' ? entry.imageText ?? '' : ''
+}
+
+function currentClipboardImageId() {
+  if (GetClipboardSequenceNumber() !== clipboardShows.sequence) return null
+  const entry = findEntry(entries, clipboardShows.id)
+  return entry?.kind === 'image' ? entry.id : null
+}
+
+function noteClipboardWrittenByAlpine(id) {
+  lastSequence = GetClipboardSequenceNumber()
+  clipboardShows = { sequence: lastSequence, id }
+  return lastSequence
+}
+
+function writeTextOutsideHistory(text) {
+  electron().clipboard.writeText(text)
+  return noteClipboardWrittenByAlpine(null)
+}
+
+async function putImageBackUnlessReplaced(id, expectedSequence) {
+  if (GetClipboardSequenceNumber() !== expectedSequence) return
+  const entry = findEntry(entries, id)
+  const item = entry?.kind === 'image' ? clipboardItemFor(entry) : null
+  if (!item) return
+  await electron().clipboard.write([item])
+  noteClipboardWrittenByAlpine(id)
 }
 
 async function recordClipboardChange() {
@@ -226,16 +298,23 @@ async function recordClipboardChange() {
   reading = true
   const isFirstRead = firstRead
   firstRead = false
+  clipboardShows = { sequence, id: null }
   try {
     if (isMarkedPrivate()) return
     const source = await readSourceSafely()
     const content = await readClipboardContent()
     if (!content || isPrivateContent(content, source)) return
-    if (isFirstRead && findSameContent(entries, content)) return
+    const known = findSameContent(entries, content)
+    if (isFirstRead && known) {
+      clipboardShows = { sequence, id: known.id }
+      return
+    }
     const stored = await withVisual(content)
     if (!stored) return
     const entry = remember(stored, source)
+    clipboardShows = { sequence, id: entry.id }
     if (wantsWebsitePreview(entry)) loadWebsitePreview(entry)
+    if (wantsImageText(entry)) loadImageText(entry.id)
   } catch (e) {
     console.error('[clipboardHistory] read error:', e.message)
   } finally {
@@ -251,12 +330,17 @@ function publish() {
   if (broadcast) broadcast(CHANGED_CHANNEL, snapshot())
 }
 
+function keptEntries() {
+  return lastRemoved ? [...entries, lastRemoved.entry] : entries
+}
+
 function saveNow() {
   if (saveTimer) clearTimeout(saveTimer)
   saveTimer = null
-  apps = referencedApps(entries, apps)
+  const kept = keptEntries()
+  apps = referencedApps(kept, apps)
   store.save({ entries, apps })
-  store.retainBlobs(blobIdsOf(entries))
+  store.retainBlobs(blobIdsOf(kept))
 }
 
 function scheduleSave() {
@@ -282,6 +366,13 @@ function visualOf(id) {
   return data ? `data:${visual.type};base64,${data.toString('base64')}` : null
 }
 
+function pictureOf(id) {
+  const entry = findEntry(entries, id)
+  if (entry?.kind !== 'image') return visualOf(id)
+  const png = store.readBlob(entry.payload?.blob)
+  return png ? `data:${PNG_TYPE};base64,${png.toString('base64')}` : visualOf(id)
+}
+
 function ownerWindowOf(sender) {
   const window = electron().BrowserWindow.fromWebContents(sender)
   return window ? window.getNativeWindowHandle().readUInt32LE(0) : 0
@@ -294,6 +385,13 @@ function clipboardItemFor(entry) {
     return png ? new ClipboardItem({ [PNG_TYPE]: new Blob([png], { type: PNG_TYPE }) }) : null
   }
   return new ClipboardItem(entry.html ? { [TEXT_TYPE]: entry.text, [HTML_TYPE]: entry.html } : { [TEXT_TYPE]: entry.text })
+}
+
+function restoreImageText(id) {
+  const entry = findEntry(entries, id)
+  if (entry?.kind !== 'image' || !entry.imageText) return { ok: false }
+  electron().clipboard.writeText(entry.imageText)
+  return { ok: true }
 }
 
 async function restore(sender, id) {
@@ -311,10 +409,37 @@ async function restore(sender, id) {
   }
 }
 
+function forgetLastRemoved() {
+  if (lastRemoved) clearTimeout(lastRemoved.timer)
+  lastRemoved = null
+}
+
+function rememberRemoved(entry, index) {
+  forgetLastRemoved()
+  const timer = setTimeout(() => {
+    lastRemoved = null
+    scheduleSave()
+  }, UNDO_REMOVE_MS)
+  lastRemoved = { entry, index, timer }
+}
+
 function remove(id) {
+  const index = entries.findIndex((entry) => entry.id === id)
+  if (index >= 0) rememberRemoved(entries[index], index)
   entries = removeEntry(entries, id)
   changed()
   return snapshot()
+}
+
+function undoRemove() {
+  const removed = lastRemoved
+  forgetLastRemoved()
+  if (!removed) return { id: null }
+  const restored = restoreEntry(entries, removed.entry, removed.index)
+  if (restored === entries) return { id: null }
+  entries = restored
+  changed()
+  return { id: removed.entry.id }
 }
 
 function pin(id, pinned) {
@@ -373,11 +498,21 @@ function flushOnQuit() {
 }
 
 module.exports = {
+  currentClipboardImageId,
+  imageTextFor,
+  writeTextOutsideHistory,
+  putImageBackUnlessReplaced,
   handlers: {
     'clipboard/history-get': () => snapshot(),
     'clipboard/history-visual': (_event, id) => visualOf(id),
+    'clipboard/history-picture': (_event, id) => pictureOf(id),
     'clipboard/history-restore': (event, id) => restore(event.sender, id),
+    'clipboard/history-restore-image-text': (_event, id) => restoreImageText(id),
+    'clipboard/history-read-image-text': (_event, id) => {
+      loadImageText(id)
+    },
     'clipboard/history-remove': (_event, id) => remove(id),
+    'clipboard/history-undo-remove': () => undoRemove(),
     'clipboard/history-pin': (_event, id, pinned) => pin(id, pinned),
     'clipboard/history-clear': () => clear(),
     'clipboard/prefs-get': () => prefs,

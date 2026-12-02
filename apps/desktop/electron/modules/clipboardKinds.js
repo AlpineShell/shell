@@ -94,4 +94,4 @@ function detectTextKind(text) {
   return detectColor(trimmed) ?? detectLink(trimmed) ?? (looksLikeCode(text) ? { kind: 'code' } : { kind: 'text' })
 }
 
-module.exports = { detectTextKind }
+module.exports = { detectTextKind, colorChannels }

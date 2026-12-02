@@ -2,6 +2,7 @@ export const SEARCH_SHORTCUTS: ShortcutGroup = {
   title: 'Search',
   shortcuts: [
     { label: 'Clipboard history', binding: 'openClipboardHistory' },
+    { label: 'Paste the text of a copied image', binding: 'pasteImageText' },
     { label: 'Emoji', binding: 'openEmojiPicker' },
   ],
 }

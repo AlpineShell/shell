@@ -252,6 +252,32 @@ describe("LauncherPanel", () => {
     expect(launcher.hide).toHaveBeenCalledWith({ restoreFocus: true })
   })
 
+  it("clears the clipboard search on the first Escape and hides on the second", async () => {
+    const unsubscribe = () => () => {}
+    Object.assign(window, {
+      clipboardHistory: {
+        entries: vi.fn(() => Promise.resolve({ entries: [], apps: {} })),
+        onChanged: vi.fn(unsubscribe),
+        prefs: vi.fn(() => Promise.resolve({ retention: "month", websitePreviews: true, showPreview: true })),
+        onPrefsChanged: vi.fn(unsubscribe),
+      },
+    })
+    render(
+      <ThemeProvider value={{ darkText: false, bg: "rgb(31,32,32)", onMenuOpenChange: () => {} }}>
+        <LauncherPanel mode="clipboard" />
+      </ThemeProvider>
+    )
+    await act(async () => {})
+    const input = screen.getByPlaceholderText("Search clipboard history") as HTMLInputElement
+    await type(input, "invoice")
+    press(input, "Escape")
+    await act(async () => {})
+    expect(input.value).toBe("")
+    expect(launcher.hide).not.toHaveBeenCalled()
+    press(input, "Escape")
+    expect(launcher.hide).toHaveBeenCalledWith({ restoreFocus: true })
+  })
+
   it("hides without restoring focus on window blur", async () => {
     await openLauncher()
     window.dispatchEvent(new Event("blur"))

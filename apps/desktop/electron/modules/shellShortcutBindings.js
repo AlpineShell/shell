@@ -64,6 +64,7 @@ const SHORTCUT_BINDINGS = Object.freeze([
   { id: 'openSettings', action: 'openSettings', chord: { win: true, vkCode: VK_I } },
   { id: 'openEmojiPicker', action: 'openEmojiPicker', chord: { win: true, vkCode: VK_OEM_PERIOD }, releasesWinKey: true },
   { id: 'openClipboardHistory', action: 'openClipboardHistory', chord: { win: true, vkCode: VK_V } },
+  { id: 'pasteImageText', action: 'pasteImageText', chord: { win: false, ctrl: true, alt: false, shift: true, vkCode: VK_V }, inline: true },
   { id: 'openDisplayModePicker', action: 'openDisplayModePicker', chord: { win: true, vkCode: VK_P } },
   { id: 'takeScreenshot', action: 'takeScreenshot', chord: { win: true, shift: true, vkCode: VK_S } },
   { id: 'minimizeAll', action: 'minimizeAll', chord: { win: true, shift: false, vkCode: VK_M } },

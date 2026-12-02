@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { copiedAgo, fileNameOf, filesTitle } from './clipboardCardText'
+import { colorFormats, copiedAgo, fileNameOf, filesTitle, textStats } from './clipboardCardText'
 
 const NOW = new Date(2026, 11, 1, 15, 30).getTime()
 const MINUTE_MS = 60_000
@@ -35,5 +35,26 @@ describe('file names', () => {
   it('titles a file list by its first file and how many more there are', () => {
     expect(filesTitle(['C:\\a.pdf', 'C:\\b.xlsx'], 5)).toEqual({ name: 'a.pdf', more: 4 })
     expect(filesTitle(['C:\\a.pdf'], 1)).toEqual({ name: 'a.pdf', more: 0 })
+  })
+})
+
+describe('colorFormats', () => {
+  it('writes a colour as HEX, RGB and HSL', () => {
+    expect(colorFormats([0, 128, 255])).toEqual([
+      { label: 'HEX', value: '#0080ff' },
+      { label: 'RGB', value: 'rgb(0, 128, 255)' },
+      { label: 'HSL', value: 'hsl(210, 100%, 50%)' },
+    ])
+  })
+
+  it('gives grey no hue', () => {
+    expect(colorFormats([128, 128, 128])[2].value).toBe('hsl(0, 0%, 50%)')
+  })
+})
+
+describe('textStats', () => {
+  it('counts characters and words, and lines only when there is more than one', () => {
+    expect(textStats({ characters: 1234, words: 1, lines: 1 })).toBe('1,234 characters · 1 word')
+    expect(textStats({ characters: 1, words: 1, lines: 3 })).toBe('1 character · 1 word · 3 lines')
   })
 })

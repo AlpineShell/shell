@@ -8,6 +8,7 @@ interface ClipboardCardProps {
   app: ClipboardSourceApp | null
   selected: boolean
   reveal: boolean
+  quickKey: number | null
   darkText: boolean
   now: number
   scroller: HTMLElement | null
@@ -50,11 +51,14 @@ function revealInStrip(card: HTMLElement, strip: HTMLElement) {
   else if (strip.scrollLeft < end) strip.scrollTo({ left: end })
 }
 
+function idleBorder(entry: ClipboardHistoryEntry, darkText: boolean): string {
+  if (entry.kind === "color") return darkText ? "bg-clip-padding border-black/[0.15] hover:border-black/30" : "bg-clip-padding border-white/[0.15] hover:border-white/30"
+  return darkText ? "border-black/10 hover:border-black/30" : "border-white/10 hover:border-white/30"
+}
+
 function cardFrame(entry: ClipboardHistoryEntry, selected: boolean, darkText: boolean): string {
   const surface = entry.kind === "color" ? "" : darkText ? "bg-black/[0.05]" : "bg-white/[0.06]"
-  const border = selected
-    ? darkText ? "border-black" : "border-white"
-    : darkText ? "border-black/10 hover:border-black/30" : "border-white/10 hover:border-white/30"
+  const border = selected ? (darkText ? "border-black" : "border-white") : idleBorder(entry, darkText)
   return `${surface} ${border}`
 }
 
@@ -119,30 +123,51 @@ function tabFill(darkText: boolean, overBackdrop: boolean): string {
   return darkText ? "bg-black/10" : "bg-white/10"
 }
 
-function CornerTab({ app, pinned, darkText, overBackdrop, onTogglePin }: { app: ClipboardSourceApp | null; pinned: boolean; darkText: boolean; overBackdrop: boolean; onTogglePin: () => void }) {
+function QuickKeyBadge({ digit, darkText }: { digit: number; darkText: boolean }) {
+  const look = darkText ? "bg-black/85 text-white" : "bg-white/90 text-black"
+  return <span className={`absolute top-1.5 left-1.5 grid place-items-center min-w-5 h-5 px-1 rounded-md text-[11px] font-semibold shadow ${look}`}>{digit}</span>
+}
+
+function CornerButton({ label, alwaysShown, darkText, onPress, children }: { label: string; alwaysShown: boolean; darkText: boolean; onPress: () => void; children: ReactNode }) {
+  const color = darkText ? "text-black/70" : "text-white/85"
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={(event) => {
+        event.stopPropagation()
+        onPress()
+      }}
+      className={`grid place-items-center w-4 h-4 cursor-pointer ${color} ${alwaysShown ? "" : "hidden group-hover:grid"}`}
+    >
+      {children}
+    </button>
+  )
+}
+
+interface CornerTabProps {
+  app: ClipboardSourceApp | null
+  pinned: boolean
+  darkText: boolean
+  overBackdrop: boolean
+  onTogglePin: () => void
+}
+
+function CornerTab({ app, pinned, darkText, overBackdrop, onTogglePin }: CornerTabProps) {
   const icon = app?.icon || null
   const surface = icon ? `rounded-bl-[10px] rounded-tr-[10.5px] ${tabFill(darkText, overBackdrop)}` : ""
-  const starColor = darkText ? "text-black/70" : "text-white/85"
   return (
     <div className={`absolute top-0 right-0 flex items-center gap-1 p-1.5 ${surface}`}>
-      <button
-        type="button"
-        aria-label={pinned ? "Unpin" : "Pin"}
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={(event) => {
-          event.stopPropagation()
-          onTogglePin()
-        }}
-        className={`grid place-items-center w-4 h-4 cursor-pointer ${starColor} ${pinned ? "" : "hidden group-hover:grid"}`}
-      >
+      <CornerButton label={pinned ? "Unpin" : "Pin"} alwaysShown={pinned} darkText={darkText} onPress={onTogglePin}>
         <Star size={12} fill={pinned ? "currentColor" : "none"} />
-      </button>
+      </CornerButton>
       {icon && <img src={icon} alt="" title={app?.name} draggable={false} className="w-4 h-4 shrink-0 rounded-[4px]" />}
     </div>
   )
 }
 
-export function ClipboardCard({ entry, app, selected, reveal, darkText, now, scroller, onHover, onPick, onTogglePin }: ClipboardCardProps) {
+export function ClipboardCard({ entry, app, selected, reveal, quickKey, darkText, now, scroller, onHover, onPick, onTogglePin }: ClipboardCardProps) {
   const [element, setElement] = useState<HTMLDivElement | null>(null)
   const seen = useSeenIn(element, scroller)
   const visual = useClipboardVisual(entry.id, entry.visual, seen)
@@ -158,10 +183,13 @@ export function ClipboardCard({ entry, app, selected, reveal, darkText, now, scr
   return (
     <div
       ref={setElement}
-      role="button"
+      role="option"
+      aria-selected={selected}
       tabIndex={-1}
       onMouseDown={(event) => event.preventDefault()}
-      onMouseEnter={onHover}
+      onMouseMove={(event) => {
+        if (!selected && (event.movementX !== 0 || event.movementY !== 0)) onHover()
+      }}
       onClick={onPick}
       style={entry.kind === "color" ? { backgroundColor: entry.text } : undefined}
       className={`group relative shrink-0 w-[184px] h-[124px] rounded-xl overflow-hidden cursor-pointer flex flex-col p-2.5 border-[1.5px] transition-colors ${cardFrame(entry, selected, darkText)}`}
@@ -174,6 +202,7 @@ export function ClipboardCard({ entry, app, selected, reveal, darkText, now, scr
         {title && <div className={`flex-1 min-w-0 text-[13px] font-semibold truncate ${text.title}`}>{title}</div>}
         <span className={`shrink-0 ml-auto text-[11px] ${text.dim}`}>{copiedAgo(entry.copiedAt, now)}</span>
       </div>
+      {quickKey !== null && <QuickKeyBadge digit={quickKey} darkText={darkText} />}
       <CornerTab app={iconApp} pinned={entry.pinned} darkText={darkText} overBackdrop={tone !== "plain"} onTogglePin={onTogglePin} />
     </div>
   )

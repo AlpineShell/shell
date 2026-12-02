@@ -1,3 +1,5 @@
+const { colorChannels } = require('./clipboardKinds')
+
 const MAX_ENTRIES = 300
 const MAX_IMAGE_ENTRIES = 40
 const PREVIEW_TEXT_LENGTH = 2000
@@ -46,6 +48,12 @@ function removeEntry(entries, id) {
   return entries.filter((entry) => entry.id !== id)
 }
 
+function restoreEntry(entries, entry, index) {
+  if (findSameContent(entries, entry) || entries.some((other) => other.id === entry.id)) return entries
+  const at = Math.max(0, Math.min(index, entries.length))
+  return [...entries.slice(0, at), entry, ...entries.slice(at)]
+}
+
 function clearUnpinned(entries) {
   return entries.filter((entry) => entry.pinned)
 }
@@ -62,6 +70,14 @@ function setVisual(entries, id, visual) {
   return entries.map((entry) => (entry.id === id ? { ...entry, visual } : entry))
 }
 
+function setPage(entries, id, page) {
+  return entries.map((entry) => (entry.id === id ? { ...entry, page } : entry))
+}
+
+function setImageText(entries, id, imageText) {
+  return entries.map((entry) => (entry.id === id ? { ...entry, imageText } : entry))
+}
+
 function pruneExpired(entries, now, maxAgeMs) {
   return entries.filter((entry) => entry.pinned || now - entry.copiedAt <= maxAgeMs)
 }
@@ -70,12 +86,25 @@ function isWorthKeeping(text) {
   return typeof text === 'string' && text.trim().length > 0
 }
 
+function textCounts(text) {
+  const trimmed = text.trim()
+  return {
+    characters: text.length,
+    words: trimmed ? trimmed.split(/\s+/).length : 0,
+    lines: text.replace(/\s+$/, '').split(/\r?\n/).length,
+  }
+}
+
+function linkDetails(entry) {
+  return { text: entry.text.trim(), host: entry.host, path: entry.path, previewFit: entry.visual?.fit === 'icon' ? 'icon' : 'cover' }
+}
+
 function kindDetails(entry) {
-  if (entry.kind === 'image') return { width: entry.width, height: entry.height }
+  if (entry.kind === 'image') return { width: entry.width, height: entry.height, imageText: typeof entry.imageText === 'string' ? entry.imageText : null }
   if (entry.kind === 'files') return { files: entry.files.slice(0, PREVIEW_FILE_COUNT), fileCount: entry.files.length }
-  if (entry.kind === 'link') return { text: entry.text.trim(), host: entry.host, path: entry.path, previewFit: entry.visual?.fit === 'icon' ? 'icon' : 'cover' }
-  if (entry.kind === 'color') return { text: entry.text.trim(), darkText: entry.darkText === true }
-  return { text: entry.text.slice(0, PREVIEW_TEXT_LENGTH) }
+  if (entry.kind === 'link') return { ...linkDetails(entry), title: entry.page?.title ?? null, description: entry.page?.description ?? null }
+  if (entry.kind === 'color') return { text: entry.text.trim(), darkText: entry.darkText === true, channels: colorChannels(entry.text.trim()) }
+  return { text: entry.text.slice(0, PREVIEW_TEXT_LENGTH), counts: textCounts(entry.text) }
 }
 
 function summarizeEntry(entry) {
@@ -120,11 +149,14 @@ module.exports = {
   MAX_IMAGE_ENTRIES,
   addEntry,
   removeEntry,
+  restoreEntry,
   clearUnpinned,
   findEntry,
   findSameContent,
   setPinned,
   setVisual,
+  setPage,
+  setImageText,
   pruneExpired,
   isWorthKeeping,
   summarizeEntries,

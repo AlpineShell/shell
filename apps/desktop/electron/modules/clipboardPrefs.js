@@ -3,7 +3,7 @@ const path = require('path')
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const RETENTION_DAYS = { day: 1, week: 7, month: 30, forever: null }
-const DEFAULT_CLIPBOARD_PREFS = Object.freeze({ retention: 'month', websitePreviews: true })
+const DEFAULT_CLIPBOARD_PREFS = Object.freeze({ retention: 'month', websitePreviews: true, showPreview: true })
 
 function isRetention(value) {
   return typeof value === 'string' && Object.hasOwn(RETENTION_DAYS, value)
@@ -14,6 +14,7 @@ function mergeClipboardPrefs(current, partial) {
   return {
     retention: isRetention(partial.retention) ? partial.retention : current.retention,
     websitePreviews: typeof partial.websitePreviews === 'boolean' ? partial.websitePreviews : current.websitePreviews,
+    showPreview: typeof partial.showPreview === 'boolean' ? partial.showPreview : current.showPreview,
   }
 }
 

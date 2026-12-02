@@ -1,16 +1,26 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { createPortal } from "react-dom"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { Star } from "lucide-react"
 import { useClipboardHistory } from "../../../../hooks/useClipboardHistory"
+import { useClipboardShowPreview } from "../../../../hooks/useClipboardShowPreview"
+import { useCtrlHeld } from "../../../../hooks/useCtrlHeld"
 import { useMinuteTick } from "../../../../hooks/useMinuteTick"
 import { launcherColors } from "../launcherColors"
+import { KeyHint } from "../launcherFooter"
 import { ClipboardCard } from "./clipboardCard"
+import { ClipboardPreview } from "./clipboardPreview"
 import { availableFilter, clipboardFilterChips, entriesForFilter, matchesClipboardQuery, steppedFilter } from "./clipboardFilters"
 
 interface ClipboardViewProps {
   query: string
   darkText: boolean
-  registerKeys: (handler: ((event: React.KeyboardEvent) => boolean) | null) => void
+  previewSlot: HTMLElement | null
+  registerKeys: (handler: ((event: KeyboardEvent) => boolean) | null) => void
 }
+
+const QUICK_PASTE_COUNT = 9
+const UNDO_NOTICE_MS = 5000
+const PREVIEW_SCROLL_STEP = 60
 
 async function pasteEntry(entry: ClipboardHistoryEntry) {
   const restored = await window.clipboardHistory.restore(entry.id).catch(() => ({ ok: false }))
@@ -18,8 +28,32 @@ async function pasteEntry(entry: ClipboardHistoryEntry) {
   else window.launcher.hide()
 }
 
+function hasImageText(entry: ClipboardHistoryEntry | null): entry is Extract<ClipboardHistoryEntry, { kind: "image" }> {
+  return entry?.kind === "image" && Boolean(entry.imageText)
+}
+
+async function pasteImageText(entry: ClipboardHistoryEntry) {
+  const restored = await window.clipboardHistory.restoreImageText(entry.id).catch(() => ({ ok: false }))
+  if (restored.ok) await window.launcher.paste().catch(() => {})
+}
+
+async function copyEntry(entry: ClipboardHistoryEntry) {
+  await window.clipboardHistory.restore(entry.id).catch(() => undefined)
+  window.launcher.hide({ restoreFocus: true })
+}
+
 function togglePin(entry: ClipboardHistoryEntry) {
   window.clipboardHistory.pin(entry.id, !entry.pinned).catch(() => {})
+}
+
+function isCtrl(event: KeyboardEvent): boolean {
+  return event.ctrlKey || event.metaKey
+}
+
+function quickPasteIndex(event: KeyboardEvent): number | null {
+  if (!isCtrl(event) || event.shiftKey || event.altKey) return null
+  const digit = Number(event.key)
+  return Number.isInteger(digit) && digit >= 1 && digit <= QUICK_PASTE_COUNT ? digit - 1 : null
 }
 
 function FilterChips({ chips, active, darkText, onPick }: { chips: ClipboardFilterChip[]; active: ClipboardFilter; darkText: boolean; onPick: (filter: ClipboardFilter) => void }) {
@@ -48,7 +82,38 @@ function FilterChips({ chips, active, darkText, onPick }: { chips: ClipboardFilt
   )
 }
 
-export function ClipboardView({ query, darkText, registerKeys }: ClipboardViewProps) {
+function UndoNotice({ darkText }: { darkText: boolean }) {
+  return (
+    <span role="status" className="flex items-center gap-1.5">
+      Deleted
+      <span aria-hidden>·</span>
+      <KeyHint label="Ctrl Z" darkText={darkText} />
+      to undo
+    </span>
+  )
+}
+
+function useUndoNotice() {
+  const [shown, setShown] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+
+  useEffect(() => () => clearTimeout(timer.current), [])
+
+  const show = useCallback(() => {
+    clearTimeout(timer.current)
+    setShown(true)
+    timer.current = setTimeout(() => setShown(false), UNDO_NOTICE_MS)
+  }, [])
+
+  const hide = useCallback(() => {
+    clearTimeout(timer.current)
+    setShown(false)
+  }, [])
+
+  return { shown, show, hide }
+}
+
+export function ClipboardView({ query, darkText, previewSlot, registerKeys }: ClipboardViewProps) {
   const colors = launcherColors(darkText)
   const { entries: history, apps } = useClipboardHistory()
   const now = useMinuteTick().getTime()
@@ -56,6 +121,10 @@ export function ClipboardView({ query, darkText, registerKeys }: ClipboardViewPr
   const [chosenFilter, setChosenFilter] = useState<ClipboardFilter>("history")
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [revealSelected, setRevealSelected] = useState(false)
+  const showPreview = useClipboardShowPreview()
+  const ctrlHeld = useCtrlHeld()
+  const { shown: undoShown, show: showUndo, hide: hideUndo } = useUndoNotice()
+  const previewScroll = useRef<HTMLDivElement | null>(null)
 
   const matching = useMemo(() => history.filter((entry) => matchesClipboardQuery(entry, apps, query)), [history, apps, query])
   const chips = useMemo(() => clipboardFilterChips(matching), [matching])
@@ -74,13 +143,18 @@ export function ClipboardView({ query, darkText, registerKeys }: ClipboardViewPr
     setSelectedId(null)
   }, [])
 
-  const move = useCallback((step: number) => {
-    const { entries: shown, selectedIndex: current } = latest.current
-    const next = shown[Math.min(shown.length - 1, Math.max(0, current + step))]
-    if (!next) return
-    setSelectedId(next.id)
+  const selectByKeyboard = useCallback((id: string) => {
+    setSelectedId(id)
     setRevealSelected(true)
   }, [])
+
+  const moveTo = useCallback((index: number) => {
+    const { entries: shown } = latest.current
+    const next = shown[Math.min(shown.length - 1, Math.max(0, index))]
+    if (next) selectByKeyboard(next.id)
+  }, [selectByKeyboard])
+
+  const move = useCallback((step: number) => moveTo(latest.current.selectedIndex + step), [moveTo])
 
   const hover = useCallback((entry: ClipboardHistoryEntry) => {
     setSelectedId(entry.id)
@@ -93,22 +167,45 @@ export function ClipboardView({ query, darkText, registerKeys }: ClipboardViewPr
     if (!entry) return
     setSelectedId(shown[current + 1]?.id ?? shown[current - 1]?.id ?? null)
     window.clipboardHistory.remove(entry.id).catch(() => {})
-  }, [])
+    showUndo()
+  }, [showUndo])
+
+  const undoRemove = useCallback(() => {
+    hideUndo()
+    window.clipboardHistory
+      .undoRemove()
+      .then(({ id }) => {
+        if (id) selectByKeyboard(id)
+      })
+      .catch(() => {})
+  }, [hideUndo, selectByKeyboard])
 
   useEffect(() => {
     registerKeys((event) => {
-      if (event.key === "ArrowRight" || event.key === "ArrowDown") { move(1); return true }
-      if (event.key === "ArrowLeft" || event.key === "ArrowUp") { move(-1); return true }
-      if (event.key === "Tab") { chooseFilter(steppedFilter(latest.current.chips, latest.current.filter, event.shiftKey ? -1 : 1)); return true }
-      if (event.key === "Enter") { if (selected) pasteEntry(selected); return true }
-      if (event.key === "Delete" && query === "") { removeSelected(); return true }
-      if (event.ctrlKey && event.key.toLowerCase() === "p") { if (selected) togglePin(selected); return true }
+      const key = event.key
+      const quick = quickPasteIndex(event)
+      if (quick !== null) {
+        const entry = latest.current.entries[quick]
+        if (entry) pasteEntry(entry)
+        return true
+      }
+      if (key === "ArrowRight" || key === "ArrowLeft") { move(key === "ArrowRight" ? 1 : -1); return true }
+      if (key === "ArrowDown" || key === "ArrowUp") { previewScroll.current?.scrollBy({ top: key === "ArrowDown" ? PREVIEW_SCROLL_STEP : -PREVIEW_SCROLL_STEP }); return true }
+      if ((key === "Home" || key === "End") && query === "") { moveTo(key === "Home" ? 0 : latest.current.entries.length - 1); return true }
+      if (key === "Tab") { chooseFilter(steppedFilter(latest.current.chips, latest.current.filter, event.shiftKey ? -1 : 1)); return true }
+      if (key === "Enter" && event.shiftKey && hasImageText(selected)) { pasteImageText(selected); return true }
+      if (key === "Enter") { if (selected) (isCtrl(event) ? copyEntry : pasteEntry)(selected); return true }
+      if (key === "Delete" && (event.shiftKey || query === "")) { removeSelected(); return true }
+      if (isCtrl(event) && key.toLowerCase() === "z" && undoShown) { undoRemove(); return true }
+      if (isCtrl(event) && key.toLowerCase() === "p") { if (selected) togglePin(selected); return true }
       return false
     })
     return () => registerKeys(null)
   })
 
   if (history.length === 0) return <div className={`px-4 py-6 text-[13px] ${colors.dim}`}>Nothing copied yet</div>
+
+  const previewShown = Boolean(previewSlot && selected && showPreview && entries.length > 0)
 
   return (
     <div className="flex flex-col">
@@ -118,18 +215,21 @@ export function ClipboardView({ query, darkText, registerKeys }: ClipboardViewPr
       ) : (
         <div
           ref={setScroller}
+          role="listbox"
+          aria-label="Clipboard history"
           onWheel={(event) => {
             if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) event.currentTarget.scrollLeft += event.deltaY
           }}
           className="relative flex gap-2.5 p-3 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
-          {entries.map((entry) => (
+          {entries.map((entry, index) => (
             <ClipboardCard
               key={entry.id}
               entry={entry}
               app={entry.appKey ? apps[entry.appKey] ?? null : null}
               selected={entry.id === selected?.id}
               reveal={revealSelected && entry.id === selected?.id}
+              quickKey={ctrlHeld && index < QUICK_PASTE_COUNT ? index + 1 : null}
               darkText={darkText}
               now={now}
               scroller={scroller}
@@ -139,6 +239,25 @@ export function ClipboardView({ query, darkText, registerKeys }: ClipboardViewPr
             />
           ))}
         </div>
+      )}
+      {undoShown && !previewShown && (
+        <div className={`px-4 pb-3 text-[11px] ${colors.dim}`}>
+          <UndoNotice darkText={darkText} />
+        </div>
+      )}
+      {previewShown && selected && previewSlot && createPortal(
+        <ClipboardPreview
+          entry={selected}
+          app={selected.appKey ? apps[selected.appKey] ?? null : null}
+          darkText={darkText}
+          now={now}
+          scrollRef={previewScroll}
+          notice={undoShown ? <UndoNotice darkText={darkText} /> : null}
+          onPaste={() => pasteEntry(selected)}
+          onPasteText={() => pasteImageText(selected)}
+          onTogglePin={() => togglePin(selected)}
+        />,
+        previewSlot
       )}
     </div>
   )
