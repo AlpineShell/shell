@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import appActivatorModule from './appActivator.js'
 
-const { createAppActivator, isPackagedAumid, prefersPowerShellActivation } = appActivatorModule
+const { createAppActivator, isPackagedAumid, isElevationRequiredError, prefersPowerShellActivation } = appActivatorModule
 
 const CALCULATOR = 'Microsoft.WindowsCalculator_8wekyb3d8bbwe!App'
+const ARMOURY_CRATE = 'B9ECED6F.ArmouryCrate_qmba6cd70vzyy!App'
 const DESKTOP_APP = 'Microsoft.Windows.Explorer'
 
 function fakeBackend(kind) {
@@ -21,6 +22,7 @@ function fakeActivator({ native = fakeBackend('native'), prefersPowerShell = fal
     loadPowerShell: vi.fn(() => powerShell),
     prefersPowerShell: () => prefersPowerShell,
     openAppsFolderItem: vi.fn(),
+    openAppsFolderItemElevated: vi.fn(),
     logFailure: vi.fn(),
   }
   return { activator: createAppActivator(dependencies), dependencies, native, powerShell }
@@ -41,7 +43,25 @@ afterEach(() => {
 describe('isPackagedAumid', () => {
   it('treats an id with a package application separator as packaged', () => {
     expect(isPackagedAumid(CALCULATOR)).toBe(true)
+    expect(isPackagedAumid(ARMOURY_CRATE)).toBe(true)
     expect(isPackagedAumid(DESKTOP_APP)).toBe(false)
+  })
+
+  it('rejects file paths, URLs and malformed ids that happen to contain an exclamation mark', () => {
+    expect(isPackagedAumid('C:\\Games\\Shooter\\!start.bat')).toBe(false)
+    expect(isPackagedAumid('steam://rungameid/123!4')).toBe(false)
+    expect(isPackagedAumid('!App')).toBe(false)
+    expect(isPackagedAumid('Family!')).toBe(false)
+    expect(isPackagedAumid('Family!App!Extra')).toBe(false)
+    expect(isPackagedAumid('')).toBe(false)
+  })
+})
+
+describe('isElevationRequiredError', () => {
+  it('spots ERROR_ELEVATION_REQUIRED in an activation error', () => {
+    expect(isElevationRequiredError(new Error('could not activate app: 0x800702E4 elevation required'))).toBe(true)
+    expect(isElevationRequiredError('0x800702e4')).toBe(true)
+    expect(isElevationRequiredError(new Error('0x80270254 not registered'))).toBe(false)
   })
 })
 
@@ -113,13 +133,42 @@ describe('createAppActivator', () => {
     expect(native.activatePackaged).toHaveBeenCalledTimes(2)
   })
 
-  it('logs a failed activation instead of throwing', async () => {
+  it('logs a failed activation and falls back to the apps folder', async () => {
     const native = fakeBackend('native')
-    const failure = new Error('could not activate Bogus!App: 0x80270254 not registered')
+    const failure = new Error(`could not activate ${ARMOURY_CRATE}: 0x80270254 not registered`)
     native.activatePackaged.mockRejectedValueOnce(failure)
     const { activator, dependencies } = fakeActivator({ native })
-    expect(() => activator.activate('Bogus!App')).not.toThrow()
+    expect(() => activator.activate(ARMOURY_CRATE)).not.toThrow()
     await settle()
     expect(dependencies.logFailure).toHaveBeenCalledWith(failure)
+    expect(dependencies.openAppsFolderItem).toHaveBeenCalledWith(ARMOURY_CRATE)
+    expect(dependencies.openAppsFolderItemElevated).not.toHaveBeenCalled()
+  })
+
+  it('falls back to elevated apps folder activation when Windows requires elevation', async () => {
+    const native = fakeBackend('native')
+    const failure = new Error(`could not activate ${ARMOURY_CRATE}: 0x800702E4 elevation required`)
+    native.activatePackaged.mockRejectedValueOnce(failure)
+    const { activator, dependencies } = fakeActivator({ native })
+    activator.activate(ARMOURY_CRATE)
+    await settle()
+    expect(dependencies.logFailure).toHaveBeenCalledWith(failure)
+    expect(dependencies.openAppsFolderItemElevated).toHaveBeenCalledWith(ARMOURY_CRATE)
+    expect(dependencies.openAppsFolderItem).not.toHaveBeenCalled()
+  })
+
+  it('activates an app elevated through the apps folder when asked', async () => {
+    const { activator, dependencies } = fakeActivator()
+    activator.activateElevated(ARMOURY_CRATE)
+    await settle()
+    expect(dependencies.openAppsFolderItemElevated).toHaveBeenCalledWith(ARMOURY_CRATE)
+    expect(dependencies.loadNative).not.toHaveBeenCalled()
+  })
+
+  it('ignores an empty app id on elevated activation', async () => {
+    const { activator, dependencies } = fakeActivator()
+    activator.activateElevated('')
+    await settle()
+    expect(dependencies.openAppsFolderItemElevated).not.toHaveBeenCalled()
   })
 })

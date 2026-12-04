@@ -38,7 +38,7 @@ function launchAdminItem(item) {
   if (item.lnkPath) {
     shellExecuteElevated(item.lnkPath).catch(() => {})
   } else if (item.appId) {
-    appActivator.activate(item.appId)
+    appActivator.activateElevated(item.appId)
   }
   return { success: true }
 }

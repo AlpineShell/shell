@@ -660,7 +660,9 @@ Get-AppxPackage | Where-Object { $_.InstallLocation -and $_.SignatureKind -ne 'S
   $pkg=$_; $aumid=$null; $logo=$null; $dn=$null
   try {
     $m=Get-AppxPackageManifest $pkg
-    $app=$m.Package.Applications.Application; if($app -is [array]){ $app=$app[0] }
+    $apps=@($m.Package.Applications.Application)
+    $app=$apps | Where-Object { $_.VisualElements.AppListEntry -ne 'none' } | Select-Object -First 1
+    if(-not $app){ $app=$apps[0] }
     if($app.Id){ $aumid="$($pkg.PackageFamilyName)!$($app.Id)" }
     $logoRel=$null
     try{ $logoRel=$app.VisualElements.Square44x44Logo }catch{}

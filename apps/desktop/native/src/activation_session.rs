@@ -1,6 +1,8 @@
 use windows::core::{HRESULT, HSTRING, PCWSTR};
 use windows::Win32::Foundation::{CO_E_OBJNOTCONNECTED, RPC_E_DISCONNECTED, RPC_E_SERVER_DIED, RPC_E_SERVER_DIED_DNE};
-use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
+use windows::Win32::System::Com::{
+    CoAllowSetForegroundWindow, CoCreateInstance, CLSCTX_ALL, CLSCTX_LOCAL_SERVER,
+};
 use windows::Win32::UI::Shell::{ApplicationActivationManager, IApplicationActivationManager, AO_NONE};
 
 const RPC_S_SERVER_UNAVAILABLE: HRESULT = HRESULT(0x800706BA_u32 as i32);
@@ -53,17 +55,23 @@ impl ActivationFailure {
 }
 
 impl ActivationSession {
+    fn create_manager() -> windows::core::Result<IApplicationActivationManager> {
+        unsafe {
+            CoCreateInstance(&ApplicationActivationManager, None, CLSCTX_LOCAL_SERVER)
+                .or_else(|_| CoCreateInstance(&ApplicationActivationManager, None, CLSCTX_ALL))
+        }
+    }
+
     fn ensure_manager(&mut self) -> windows::core::Result<&IApplicationActivationManager> {
         if self.manager.is_none() {
-            let created: IApplicationActivationManager =
-                unsafe { CoCreateInstance(&ApplicationActivationManager, None, CLSCTX_ALL)? };
-            self.manager = Some(created);
+            self.manager = Some(Self::create_manager()?);
         }
         Ok(self.manager.as_ref().expect("manager was just created"))
     }
 
     fn try_activate(&mut self, aumid: &HSTRING) -> Result<u32, ActivationFailure> {
         let manager = self.ensure_manager().map_err(ActivationFailure::ManagerUnavailable)?;
+        let _ = unsafe { CoAllowSetForegroundWindow(manager, None) };
         unsafe { manager.ActivateApplication(aumid, PCWSTR::null(), AO_NONE) }.map_err(classify_activation_error)
     }
 
