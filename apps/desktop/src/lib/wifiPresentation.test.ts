@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { networkStatusLabel, wifiOffLabel } from './wifiPresentation'
+import { canViewWifiPassword, networkStatusLabel, wifiOffLabel, wifiPasswordErrorLabel } from './wifiPresentation'
 
 const network: WifiNetwork = {
   ssid: 'Home',
@@ -69,5 +69,26 @@ describe('wifiOffLabel', () => {
 
   it('says Wi-Fi is off without Ethernet', () => {
     expect(wifiOffLabel(off)).toBe('Wi-Fi off')
+  })
+})
+
+describe('canViewWifiPassword', () => {
+  it('allows viewing only for a connected non-enterprise secured network', () => {
+    expect(canViewWifiPassword({ ...network, connected: true, secured: true, security: 'wpa2-personal' })).toBe(true)
+    expect(canViewWifiPassword({ ...network, connected: true, secured: true, security: 'wpa3-personal' })).toBe(true)
+    expect(canViewWifiPassword({ ...network, connected: false, secured: true, security: 'wpa2-personal' })).toBe(false)
+    expect(canViewWifiPassword({ ...network, connected: true, secured: false, security: 'open' })).toBe(false)
+    expect(canViewWifiPassword({ ...network, connected: true, secured: false, security: 'owe' })).toBe(false)
+    expect(canViewWifiPassword({ ...network, connected: true, secured: true, security: 'enterprise' })).toBe(false)
+  })
+})
+
+describe('wifiPasswordErrorLabel', () => {
+  it('formats readable error labels and stays silent for declined or null', () => {
+    expect(wifiPasswordErrorLabel(null)).toBeNull()
+    expect(wifiPasswordErrorLabel('declined')).toBeNull()
+    expect(wifiPasswordErrorLabel('no-password')).toBe('No saved password')
+    expect(wifiPasswordErrorLabel('not-connected')).toBe('Not connected')
+    expect(wifiPasswordErrorLabel('failed')).toBe("Couldn't read password")
   })
 })

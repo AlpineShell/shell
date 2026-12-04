@@ -159,3 +159,7 @@ export function nodeFacts(details: NetworkDetails, node: NetworkMapNode): Networ
 export function looksLikeAddress(value: string): boolean {
   return ADDRESS_PATTERN.test(value) && /[.:]/.test(value)
 }
+
+export function wifiLinkHasPassword(wifi: WifiLinkDetails): boolean {
+  return wifi.security !== 'Open' && wifi.security !== 'Enhanced Open' && !wifi.security.includes('Enterprise')
+}

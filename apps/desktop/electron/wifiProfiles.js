@@ -1,8 +1,41 @@
 const XML_ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }
 const ENTERPRISE_AUTHENTICATIONS = new Map([[3, 'WPA'], [6, 'WPA2'], [11, 'WPA3ENT']])
+const XML_ENTITY_VALUES = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apos;': "'" }
+const XML_ENTITY_PATTERN = /&(?:amp|lt|gt|quot|apos|#(\d+)|#x([\da-fA-F]+));/g
+const SHARED_KEY_PATTERN = /<(?:\w+:)?sharedKey\b[^>]*>([\s\S]*?)<\/(?:\w+:)?sharedKey>/
+const PROTECTED_PATTERN = /<(?:\w+:)?protected\b[^>]*>([\s\S]*?)<\/(?:\w+:)?protected>/
+const KEY_MATERIAL_PATTERN = /<(?:\w+:)?keyMaterial\b[^>]*>([\s\S]*?)<\/(?:\w+:)?keyMaterial>/
+const MAX_UNICODE_CODE_POINT = 0x10ffff
 
 function escapeXml(text) {
   return text.replace(/[&<>"']/g, (character) => XML_ENTITIES[character])
+}
+
+function unescapeXmlEntity(match, decimal, hex) {
+  if (decimal !== undefined || hex !== undefined) {
+    const codePoint = decimal !== undefined ? Number(decimal) : parseInt(hex, 16)
+    return Number.isInteger(codePoint) && codePoint >= 0 && codePoint <= MAX_UNICODE_CODE_POINT
+      ? String.fromCodePoint(codePoint)
+      : match
+  }
+  return XML_ENTITY_VALUES[match] ?? match
+}
+
+function unescapeXml(text) {
+  return text.replace(XML_ENTITY_PATTERN, unescapeXmlEntity)
+}
+
+function extractProfilePassword(xml) {
+  if (typeof xml !== 'string' || xml.length === 0) return { status: 'none' }
+  const sharedKey = xml.match(SHARED_KEY_PATTERN)
+  if (!sharedKey) return { status: 'none' }
+  const protection = sharedKey[1].match(PROTECTED_PATTERN)?.[1].trim().toLowerCase()
+  if (protection === 'true') return { status: 'protected' }
+  if (protection !== 'false') return { status: 'none' }
+  const keyMaterial = sharedKey[1].match(KEY_MATERIAL_PATTERN)
+  if (!keyMaterial) return { status: 'none' }
+  const password = unescapeXml(keyMaterial[1])
+  return password.length > 0 ? { status: 'ok', password } : { status: 'none' }
 }
 
 function ssidHex(ssid) {
@@ -149,5 +182,6 @@ module.exports = {
   buildEnterpriseProfileXml,
   buildProfileXml,
   enterpriseAuthenticationFor,
+  extractProfilePassword,
   isValidPassphrase,
 }

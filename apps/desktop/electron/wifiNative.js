@@ -11,6 +11,12 @@ const WLAN_INTERFACE_STATE_OFFSET = 528
 const WLAN_INTF_OPCODE_INTERFACE_STATE = 6
 const WLAN_INTF_OPCODE_CURRENT_CONNECTION = 7
 const WLAN_INTERFACE_CONNECTED = 1
+const WLAN_CONNECTION_PROFILE_NAME_OFFSET = 8
+const WLAN_CONNECTION_PROFILE_NAME_BYTES = 512
+const WLAN_CONNECTION_SSID_LENGTH_OFFSET = 520
+const WLAN_CONNECTION_SSID_OFFSET = 524
+const WLAN_CONNECTION_MIN_BYTES = 556
+const WLAN_PROFILE_GET_PLAINTEXT_KEY = 4
 const WLAN_AVAILABLE_NETWORK_LIST_HEADER_BYTES = 8
 const WLAN_AVAILABLE_NETWORK_BYTES = 628
 const WLAN_AVAILABLE_NETWORK_PROFILE_NAME_OFFSET = 0
@@ -26,6 +32,7 @@ const WLAN_AVAILABLE_NETWORK_FLAGS_OFFSET = 620
 const DOT11_SSID_MAX_BYTES = 32
 const DOT11_BSS_TYPE_INFRASTRUCTURE = 1
 const ERROR_SUCCESS = 0
+const ERROR_ACCESS_DENIED = 5
 const WLAN_SET_EAPHOST_DATA_CURRENT_USER = 0
 const WLAN_INTERFACE_STATES = [
   'not-ready',
@@ -50,6 +57,27 @@ function decodeUtf16(buffer, offset, length) {
     }
   }
   return field.subarray(0, terminator).toString('utf16le')
+}
+
+function formatGuid(buffer) {
+  if (!buffer || buffer.length < WLAN_INTERFACE_GUID_BYTES) return null
+  const data1 = buffer.readUInt32LE(0).toString(16).padStart(8, '0')
+  const data2 = buffer.readUInt16LE(4).toString(16).padStart(4, '0')
+  const data3 = buffer.readUInt16LE(6).toString(16).padStart(4, '0')
+  const data4Head = buffer.subarray(8, 10).toString('hex')
+  const data4Tail = buffer.subarray(10, 16).toString('hex')
+  return `${data1}-${data2}-${data3}-${data4Head}-${data4Tail}`
+}
+
+function decodeCurrentConnection(buffer) {
+  if (!buffer || buffer.length < WLAN_CONNECTION_MIN_BYTES) return null
+  if (buffer.readUInt32LE(0) !== WLAN_INTERFACE_CONNECTED) return null
+  const profileName = decodeUtf16(buffer, WLAN_CONNECTION_PROFILE_NAME_OFFSET, WLAN_CONNECTION_PROFILE_NAME_BYTES)
+  const ssidLength = Math.min(buffer.readUInt32LE(WLAN_CONNECTION_SSID_LENGTH_OFFSET), DOT11_SSID_MAX_BYTES)
+  const ssid = ssidLength > 0
+    ? buffer.subarray(WLAN_CONNECTION_SSID_OFFSET, WLAN_CONNECTION_SSID_OFFSET + ssidLength).toString('utf8') || null
+    : null
+  return { profileName: profileName || null, ssid }
 }
 
 function decodeAvailableNetworks(buffer) {
@@ -85,6 +113,7 @@ function loadWifiApi() {
     const koffi = api.koffi
     const outVoidPointer = koffi.out(koffi.pointer(koffi.pointer('void')))
     const outUint32 = koffi.out(koffi.pointer('uint32'))
+    const inoutUint32 = koffi.inout(koffi.pointer('uint32'))
     const bytePointer = koffi.pointer('uint8')
     const connectionParameters = koffi.struct('WLAN_CONNECTION_PARAMETERS', {
       wlanConnectionMode: 'uint32',
@@ -98,6 +127,7 @@ function loadWifiApi() {
       ...api,
       WlanGetAvailableNetworkList: api.wlanapi.func('__stdcall', 'WlanGetAvailableNetworkList', 'uint32', ['uintptr_t', bytePointer, 'uint32', 'uintptr_t', outVoidPointer]),
       WlanScan: api.wlanapi.func('__stdcall', 'WlanScan', 'uint32', ['uintptr_t', bytePointer, 'uintptr_t', 'uintptr_t', 'uintptr_t']),
+      WlanGetProfile: api.wlanapi.func('__stdcall', 'WlanGetProfile', 'uint32', ['uintptr_t', bytePointer, 'str16', 'uintptr_t', outVoidPointer, inoutUint32, outUint32]),
       WlanSetProfile: api.wlanapi.func('__stdcall', 'WlanSetProfile', 'uint32', ['uintptr_t', bytePointer, 'uint32', 'str16', 'str16', 'int32', 'uintptr_t', outUint32]),
       WlanSetProfileEapXmlUserData: api.wlanapi.func('__stdcall', 'WlanSetProfileEapXmlUserData', 'uint32', ['uintptr_t', bytePointer, 'str16', 'uint32', 'str16', 'uintptr_t']),
       WlanConnect: api.wlanapi.func('__stdcall', 'WlanConnect', 'uint32', ['uintptr_t', bytePointer, koffi.pointer(connectionParameters), 'uintptr_t']),
@@ -291,12 +321,70 @@ async function readInterfaceState() {
   }
 }
 
+async function findConnectedInterface(api, client) {
+  const list = [null]
+  const status = await callAsync(api.WlanEnumInterfaces, client, 0, list)
+  if (status !== ERROR_SUCCESS || !list[0]) {
+    await freeWlanMemory(api, list[0])
+    return null
+  }
+  try {
+    const header = bytesAt(api, list[0], 0, WLAN_INTERFACE_LIST_HEADER_BYTES)
+    const count = Math.min(header.readUInt32LE(0), 256)
+    for (let index = 0; index < count; index += 1) {
+      const rowOffset = WLAN_INTERFACE_LIST_HEADER_BYTES + index * WLAN_INTERFACE_INFO_BYTES
+      const guid = bytesAt(api, list[0], rowOffset, WLAN_INTERFACE_GUID_BYTES)
+      const connectionBuffer = await queryInterface(api, client, guid, WLAN_INTF_OPCODE_CURRENT_CONNECTION)
+      const connection = decodeCurrentConnection(connectionBuffer)
+      if (connection?.profileName) return { guid, ...connection }
+    }
+    return null
+  } finally {
+    await freeWlanMemory(api, list[0])
+  }
+}
+
+async function readConnectedProfileXml() {
+  try {
+    const api = loadWifiApi()
+    if (!api) return { status: 'failed' }
+    const client = await openWlanClientAsync(api)
+    if (!client) return { status: 'failed' }
+    const connected = await findConnectedInterface(api, client)
+    if (!connected) return { status: 'not-connected' }
+    const interfaceGuid = formatGuid(connected.guid)
+    const xmlPointer = [null]
+    const flags = [WLAN_PROFILE_GET_PLAINTEXT_KEY]
+    const grantedAccess = [0]
+    const status = await callAsync(api.WlanGetProfile, client, connected.guid, connected.profileName, 0, xmlPointer, flags, grantedAccess)
+    if (status === ERROR_ACCESS_DENIED) {
+      await freeWlanMemory(api, xmlPointer[0])
+      return { status: 'access-denied', interfaceGuid, profileName: connected.profileName, ssid: connected.ssid }
+    }
+    if (status !== ERROR_SUCCESS || !xmlPointer[0]) {
+      await freeWlanMemory(api, xmlPointer[0])
+      return { status: 'failed' }
+    }
+    try {
+      const xml = api.koffi.decode(xmlPointer[0], 'char16', -1)
+      return { status: 'xml', xml, interfaceGuid, profileName: connected.profileName, ssid: connected.ssid }
+    } finally {
+      await freeWlanMemory(api, xmlPointer[0])
+    }
+  } catch {
+    return { status: 'failed' }
+  }
+}
+
 module.exports = {
   connectProfile,
   decodeAvailableNetworks,
+  decodeCurrentConnection,
   deleteProfile,
   disconnect,
+  formatGuid,
   readAvailableNetworks,
+  readConnectedProfileXml,
   readInterfaceState,
   requestScan,
   setProfile,
