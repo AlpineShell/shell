@@ -4,6 +4,7 @@ import {
   buildEnterpriseProfileXml,
   buildProfileXml,
   enterpriseAuthenticationFor,
+  extractProfilePassword,
   isValidPassphrase,
 } from './wifiProfiles.js'
 
@@ -126,5 +127,36 @@ describe('buildEnterpriseCredentialsXml', () => {
     expect(xml).toContain('<MsPeap:RoutingIdentity>CORP\\alice</MsPeap:RoutingIdentity>')
     expect(xml).toContain('<MsChapV2:Username>alice</MsChapV2:Username>')
     expect(xml).toContain('<MsChapV2:LogonDomain>CORP</MsChapV2:LogonDomain>')
+  })
+})
+
+describe('extractProfilePassword', () => {
+  it('reads back a plaintext password written by buildProfileXml including XML characters', () => {
+    const password = ` p&ss <wo>rd "' &lt;café `
+    const xml = buildProfileXml({ ssid: 'Home', security: 'wpa2-personal', cipherAlgorithm: 4, password })
+
+    expect(extractProfilePassword(xml)).toEqual({ status: 'ok', password })
+  })
+
+  it('decodes decimal and hexadecimal character references once', () => {
+    const xml = '<WLANProfile><MSM><security><sharedKey><protected>false</protected><keyMaterial>&#38;lt;&#x26;#60;</keyMaterial></sharedKey></security></MSM></WLANProfile>'
+
+    expect(extractProfilePassword(xml)).toEqual({ status: 'ok', password: '&lt;&#60;' })
+  })
+
+  it('reports protected when Windows returns an encrypted key blob', () => {
+    const xml = '<WLANProfile><MSM><security><sharedKey><keyType>passPhrase</keyType><protected>true</protected><keyMaterial>01000000D08C9DDF</keyMaterial></sharedKey></security></MSM></WLANProfile>'
+
+    expect(extractProfilePassword(xml)).toEqual({ status: 'protected' })
+  })
+
+  it('reports none for profiles without a shared key or without a password', () => {
+    const openXml = buildProfileXml({ ssid: 'Cafe', security: 'open', cipherAlgorithm: 0 })
+
+    expect(extractProfilePassword(openXml)).toEqual({ status: 'none' })
+    expect(extractProfilePassword('<WLANProfile><sharedKey><protected>false</protected><keyMaterial></keyMaterial></sharedKey></WLANProfile>')).toEqual({ status: 'none' })
+    expect(extractProfilePassword('<WLANProfile><sharedKey><keyMaterial>secret</keyMaterial></sharedKey></WLANProfile>')).toEqual({ status: 'none' })
+    expect(extractProfilePassword('')).toEqual({ status: 'none' })
+    expect(extractProfilePassword(null)).toEqual({ status: 'none' })
   })
 })

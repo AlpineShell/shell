@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { connectionLabel, dnsPlacement, formatLinkSpeed, looksLikeAddress, nodeFacts, nodeName, nodeValue } from './networkPresentation'
+import { connectionLabel, dnsPlacement, formatLinkSpeed, looksLikeAddress, nodeFacts, nodeName, nodeValue, wifiLinkHasPassword } from './networkPresentation'
 
 const WIFI: WifiLinkDetails = {
   ssid: 'HomeNet-5G',
@@ -141,5 +141,17 @@ describe('looksLikeAddress', () => {
     expect(looksLikeAddress('3C:22:FB:8A:41:7E')).toBe(true)
     expect(looksLikeAddress('Online')).toBe(false)
     expect(looksLikeAddress('DHCP')).toBe(false)
+  })
+})
+
+describe('wifiLinkHasPassword', () => {
+  it('recognizes secured personal Wi-Fi links and excludes open and enterprise ones', () => {
+    expect(wifiLinkHasPassword(WIFI)).toBe(true)
+    expect(wifiLinkHasPassword({ ...WIFI, security: 'WPA2-Personal' })).toBe(true)
+    expect(wifiLinkHasPassword({ ...WIFI, security: 'WEP' })).toBe(true)
+    expect(wifiLinkHasPassword({ ...WIFI, security: 'Open' })).toBe(false)
+    expect(wifiLinkHasPassword({ ...WIFI, security: 'Enhanced Open' })).toBe(false)
+    expect(wifiLinkHasPassword({ ...WIFI, security: 'WPA2-Enterprise' })).toBe(false)
+    expect(wifiLinkHasPassword({ ...WIFI, security: 'WPA3-Enterprise 192-bit' })).toBe(false)
   })
 })

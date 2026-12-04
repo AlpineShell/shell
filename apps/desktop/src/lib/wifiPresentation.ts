@@ -18,3 +18,14 @@ export function wifiOffLabel(state: WifiState): string {
   if (state.ethernet) return 'Using Ethernet'
   return 'Wi-Fi off'
 }
+
+export function canViewWifiPassword(network: WifiNetwork): boolean {
+  return network.connected && network.secured && network.security !== 'enterprise'
+}
+
+export function wifiPasswordErrorLabel(error: WifiPasswordError | null): string | null {
+  if (!error || error === 'declined') return null
+  if (error === 'no-password') return 'No saved password'
+  if (error === 'not-connected') return 'Not connected'
+  return "Couldn't read password"
+}

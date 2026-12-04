@@ -1,11 +1,12 @@
 import { useEffect, useRef } from 'react'
-import { EthernetPort, Lock, RefreshCw, Wifi, WifiHigh, WifiLow, WifiOff, WifiZero } from 'lucide-react'
-import { Button, Card, EmptyState, ListRow, PageHeader, Row, Section, Spinner, TextField, Toggle } from '@alpine/ui'
+import { Check, Copy, EthernetPort, Eye, EyeOff, Lock, RefreshCw, Wifi, WifiHigh, WifiLow, WifiOff, WifiZero } from 'lucide-react'
+import { Button, Card, EmptyState, IconButton, ListRow, PageHeader, Row, Section, Spinner, TextField, Toggle } from '@alpine/ui'
 import { useNetworkStatus } from '../../hooks/useNetwork'
 import { useWifi } from '../../hooks/useWifi'
 import { useWifiJoin } from '../../hooks/useWifiJoin'
+import { useWifiPassword } from '../../hooks/useWifiPassword'
 import { useNetworkDetails } from '../../hooks/useNetworkDetails'
-import { ETHERNET_ONLY_TITLE, networkStatusLabel, wifiOffLabel } from '../../lib/wifiPresentation'
+import { ETHERNET_ONLY_TITLE, canViewWifiPassword, networkStatusLabel, wifiOffLabel, wifiPasswordErrorLabel } from '../../lib/wifiPresentation'
 import { settingsPage } from '../../settings/registry'
 import NetworkMap from './networkMap'
 import PageSpinner from './pageSpinner'
@@ -23,6 +24,9 @@ export default function WifiSettingsPage() {
   const networkStatus = useNetworkStatus()
   const details = useNetworkDetails()
   const enabled = state.radio === 'on'
+  const connectedNetwork = state.networks.find((network) => network.connected) ?? null
+  const connectedSsid = connectedNetwork?.ssid ?? details?.wifi?.ssid ?? null
+  const passwordView = useWifiPassword(connectedSsid)
 
   useEffect(() => {
     void window.shell.network.wifiScan().catch(() => {})
@@ -74,7 +78,7 @@ export default function WifiSettingsPage() {
 
       {details && (
         <Section variant="label" title="Connection">
-          <NetworkMap details={details} />
+          <NetworkMap details={details} passwordView={passwordView} />
         </Section>
       )}
 
@@ -104,6 +108,7 @@ export default function WifiSettingsPage() {
                   canSubmit={join.canSubmit}
                   wrongPassword={join.wrongPasswordFor === n.ssid}
                   untrustedServer={join.untrustedServerFor === n.ssid}
+                  passwordView={canViewWifiPassword(n) ? passwordView : undefined}
                   onActivate={() => activate(n)}
                   onUsernameChange={join.setUsername}
                   onPasswordChange={join.setPassword}
@@ -142,6 +147,7 @@ function NetworkRow({
   canSubmit,
   wrongPassword,
   untrustedServer,
+  passwordView,
   onActivate,
   onUsernameChange,
   onPasswordChange,
@@ -157,6 +163,7 @@ function NetworkRow({
   canSubmit: boolean
   wrongPassword: boolean
   untrustedServer: boolean
+  passwordView?: WifiPasswordView
   onActivate: () => void
   onUsernameChange: (v: string) => void
   onPasswordChange: (v: string) => void
@@ -165,8 +172,10 @@ function NetworkRow({
 }) {
   const usernameRef = useRef<HTMLInputElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
-  const open = passwordFor === network.ssid
-  const askingPassword = open && !network.connected
+  const askingPassword = passwordFor === network.ssid && !network.connected
+  const passwordError = passwordView ? wifiPasswordErrorLabel(passwordView.error) : null
+  const showingPassword = passwordView !== undefined && (passwordView.password !== null || passwordError !== null)
+  const drawerOpen = askingPassword || showingPassword
   const detail = networkStatusLabel(network, state)
   const busy = state.operation !== null
 
@@ -192,57 +201,94 @@ function NetworkRow({
       actions={
         <>
           {state.operation?.ssid === network.ssid && <Spinner size={13} />}
+          {passwordView && (
+            <Button
+              shape="square"
+              variant="ghost"
+              size="sm"
+              icon={passwordView.password !== null ? <EyeOff size={14} /> : <Eye size={14} />}
+              busy={passwordView.loading}
+              disabled={state.operation !== null}
+              onClick={() => {
+                if (passwordView.password !== null) passwordView.hide()
+                else void passwordView.reveal()
+              }}
+            >
+              {passwordView.password !== null ? 'Hide' : 'Password'}
+            </Button>
+          )}
           {network.secured && <Lock size={13} className="shrink-0 text-ink-quiet" />}
         </>
       }
     >
       <div
         className="grid transition-all duration-200 ease-out"
-        style={{ gridTemplateRows: open ? '1fr' : '0fr', opacity: open ? 1 : 0 }}
+        style={{ gridTemplateRows: drawerOpen ? '1fr' : '0fr', opacity: drawerOpen ? 1 : 0 }}
       >
-        <div className="min-h-0 overflow-hidden" inert={!open}>
-          <div className="pt-1 pr-3.5 pb-3 pl-[54px]">
-            <div className="flex max-w-xs flex-col gap-2">
-              {needsUsername && (
-                <TextField
-                  ref={usernameRef}
-                  type="text"
-                  label={`Username for ${network.ssid}`}
-                  placeholder="Username"
-                  value={username}
-                  invalid={wrongPassword}
-                  onChange={onUsernameChange}
-                  onSubmit={() => {
-                    if (canSubmit) (untrustedServer ? onConnectAnyway : onPasswordSubmit)()
-                    else inputRef.current?.focus()
-                  }}
-                />
-              )}
-              <div className="flex items-center gap-2">
-                <TextField
-                  ref={inputRef}
-                  type="password"
-                  label={`Password for ${network.ssid}`}
-                  placeholder="Password"
-                  value={password}
-                  invalid={wrongPassword}
-                  onChange={onPasswordChange}
-                  onSubmit={untrustedServer ? onConnectAnyway : onPasswordSubmit}
-                  className="min-w-0 flex-1"
-                />
-                {!untrustedServer && (
-                  <Button shape="square" size="sm" disabled={busy || !canSubmit} onClick={onPasswordSubmit}>
-                    Connect
+        <div className="min-h-0 overflow-hidden" inert={!drawerOpen}>
+          {askingPassword ? (
+            <div className="pt-1 pr-3.5 pb-3 pl-[54px]">
+              <div className="flex max-w-xs flex-col gap-2">
+                {needsUsername && (
+                  <TextField
+                    ref={usernameRef}
+                    type="text"
+                    label={`Username for ${network.ssid}`}
+                    placeholder="Username"
+                    value={username}
+                    invalid={wrongPassword}
+                    onChange={onUsernameChange}
+                    onSubmit={() => {
+                      if (canSubmit) (untrustedServer ? onConnectAnyway : onPasswordSubmit)()
+                      else inputRef.current?.focus()
+                    }}
+                  />
+                )}
+                <div className="flex items-center gap-2">
+                  <TextField
+                    ref={inputRef}
+                    type="password"
+                    label={`Password for ${network.ssid}`}
+                    placeholder="Password"
+                    value={password}
+                    invalid={wrongPassword}
+                    onChange={onPasswordChange}
+                    onSubmit={untrustedServer ? onConnectAnyway : onPasswordSubmit}
+                    className="min-w-0 flex-1"
+                  />
+                  {!untrustedServer && (
+                    <Button shape="square" size="sm" disabled={busy || !canSubmit} onClick={onPasswordSubmit}>
+                      Connect
+                    </Button>
+                  )}
+                </div>
+                {untrustedServer && (
+                  <Button shape="square" size="sm" disabled={busy || !canSubmit} onClick={onConnectAnyway} className="w-full justify-center">
+                    Connect anyway
                   </Button>
                 )}
               </div>
-              {untrustedServer && (
-                <Button shape="square" size="sm" disabled={busy || !canSubmit} onClick={onConnectAnyway} className="w-full justify-center">
-                  Connect anyway
-                </Button>
+            </div>
+          ) : showingPassword && passwordView && (
+            <div className="flex items-center gap-2 pt-1 pr-3.5 pb-3 pl-[54px]">
+              {passwordView.password !== null ? (
+                <>
+                  <code className="min-w-0 truncate rounded-field bg-fill-ghost px-2.5 py-1 font-mono text-xs text-ink-primary select-text ring-1 ring-line-hairline ring-inset">
+                    {passwordView.password}
+                  </code>
+                  <IconButton
+                    label={passwordView.copied ? 'Copied' : 'Copy password'}
+                    tooltip="top"
+                    onClick={() => void passwordView.copy()}
+                  >
+                    {passwordView.copied ? <Check size={14} /> : <Copy size={14} />}
+                  </IconButton>
+                </>
+              ) : passwordError && (
+                <span role="alert" className="text-xs text-danger">{passwordError}</span>
               )}
             </div>
-          </div>
+          )}
         </div>
       </div>
     </ListRow>

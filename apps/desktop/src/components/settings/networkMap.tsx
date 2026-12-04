@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react'
-import { Globe, Laptop, Router, Server } from 'lucide-react'
-import { connectionLabel, dnsPlacement, formatLinkSpeed, looksLikeAddress, nodeFacts, nodeName, nodeValue } from '../../lib/networkPresentation'
+import { Check, Copy, Eye, EyeOff, Globe, Laptop, Router, Server } from 'lucide-react'
+import { Button, IconButton } from '@alpine/ui'
+import { connectionLabel, dnsPlacement, formatLinkSpeed, looksLikeAddress, nodeFacts, nodeName, nodeValue, wifiLinkHasPassword } from '../../lib/networkPresentation'
+import { wifiPasswordErrorLabel } from '../../lib/wifiPresentation'
 
 const NODE_ICONS: Record<NetworkMapNode, ReactNode> = {
   pc: <Laptop size={20} />,
@@ -22,13 +24,14 @@ const DNS_BRANCHES: Record<Exclude<DnsPlacement, 'router'>, { node: string; stem
 
 const ROUTER_DNS_TAG = 'DNS'
 
-export default function NetworkMap({ details }: { details: NetworkDetails }) {
+export default function NetworkMap({ details, passwordView }: { details: NetworkDetails; passwordView?: WifiPasswordView }) {
   const [selected, setSelected] = useState<NetworkMapNode>('pc')
   const placement = dnsPlacement(details)
   const dnsBranch = placement === 'local' || placement === 'internet' ? DNS_BRANCHES[placement] : null
   const dnsReachable = placement === 'internet' ? details.online : details.gateway !== null
   const shown = selected === 'dns' && !dnsBranch ? 'router' : selected
   const facts = nodeFacts(details, shown)
+  const showPasswordFact = shown === 'router' && details.wifi !== null && wifiLinkHasPassword(details.wifi) && passwordView !== undefined
 
   function node(id: NetworkMapNode, place: string, reachable: boolean, tag?: string) {
     return (
@@ -79,7 +82,54 @@ export default function NetworkMap({ details }: { details: NetworkDetails }) {
             </dd>
           </div>
         ))}
+        {showPasswordFact && passwordView && <WifiPasswordFact passwordView={passwordView} />}
       </dl>
+    </div>
+  )
+}
+
+function WifiPasswordFact({ passwordView }: { passwordView: WifiPasswordView }) {
+  const errorLabel = wifiPasswordErrorLabel(passwordView.error)
+  return (
+    <div className="flex min-w-0 items-center justify-between gap-4">
+      <dt className="shrink-0 text-ink-quiet">Password</dt>
+      <dd className="flex min-w-0 items-center justify-end gap-1 text-right text-ink-primary">
+        {passwordView.password !== null ? (
+          <>
+            <span title={passwordView.password} className="min-w-0 truncate font-mono text-xs leading-5 select-text">
+              {passwordView.password}
+            </span>
+            <IconButton
+              label={passwordView.copied ? 'Copied' : 'Copy password'}
+              tooltip="top"
+              onClick={() => void passwordView.copy()}
+            >
+              {passwordView.copied ? <Check size={13} /> : <Copy size={13} />}
+            </IconButton>
+            <IconButton
+              label="Hide password"
+              tooltip="top"
+              onClick={passwordView.hide}
+            >
+              <EyeOff size={13} />
+            </IconButton>
+          </>
+        ) : (
+          <>
+            {errorLabel && <span role="alert" className="truncate text-xs text-danger">{errorLabel}</span>}
+            <Button
+              shape="square"
+              variant="ghost"
+              size="sm"
+              icon={<Eye size={13} />}
+              busy={passwordView.loading}
+              onClick={() => void passwordView.reveal()}
+            >
+              Show
+            </Button>
+          </>
+        )}
+      </dd>
     </div>
   )
 }

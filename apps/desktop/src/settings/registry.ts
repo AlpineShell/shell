@@ -286,7 +286,7 @@ export const SETTINGS_PAGES: SettingsPage[] = [
     route: 'wifi',
     label: 'Network',
     description: 'Connection, Wi-Fi networks and Ethernet',
-    keywords: ['network', 'wifi', 'wi-fi', 'wireless', 'internet', 'networks', 'ssid', 'ethernet', 'ip address', 'dns', 'router', 'gateway'],
+    keywords: ['network', 'wifi', 'wi-fi', 'wireless', 'internet', 'networks', 'ssid', 'ethernet', 'ip address', 'dns', 'router', 'gateway', 'password', 'security key'],
     icon: Wifi,
     section: 'devices',
     kind: 'manager',

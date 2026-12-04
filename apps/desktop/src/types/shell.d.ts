@@ -97,6 +97,17 @@ interface WifiOperation { kind: 'connect' | 'disconnect'; ssid: string }
 interface WifiState { radio: WifiRadioState; networks: WifiNetwork[]; scanning: boolean; operation: WifiOperation | null; lastError: { ssid: string; error: WifiConnectError } | null; ethernet: boolean; offForEthernet: boolean; blockedByEthernet: boolean }
 interface WifiConnectResult { success: boolean; needsPassword?: boolean; needsUsername?: boolean; error?: WifiConnectError }
 interface WifiConnectOptions { username?: string; trustServer?: boolean }
+type WifiPasswordError = 'not-connected' | 'no-password' | 'declined' | 'failed'
+interface WifiPasswordResult { ok: boolean; ssid?: string | null; password?: string; error?: WifiPasswordError }
+interface WifiPasswordView {
+  password: string | null
+  loading: boolean
+  error: WifiPasswordError | null
+  copied: boolean
+  reveal: () => Promise<void>
+  hide: () => void
+  copy: () => Promise<void>
+}
 
 interface WifiLinkDetails {
   ssid: string | null
@@ -2481,6 +2492,7 @@ declare global {
         onDetailsChanged: (callback: (details: NetworkDetails | null) => void) => () => void
         wifiDisconnect: () => Promise<{ success: boolean }>
         wifiRadioSet: (enabled: boolean) => Promise<{ success: boolean; state: string }>
+        wifiPassword: () => Promise<WifiPasswordResult>
       }
       system: {
         bluetooth: () => Promise<BluetoothState>

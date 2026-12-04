@@ -558,6 +558,7 @@ contextBridge.exposeInMainWorld('shell', {
     },
     wifiDisconnect: () => ipcRenderer.invoke('network/wifi-disconnect'),
     wifiRadioSet: (enabled) => ipcRenderer.invoke('network/wifi-radio-set', enabled),
+    wifiPassword: () => ipcRenderer.invoke('network/wifi-password'),
   },
   system: {
     bluetooth: () => ipcRenderer.invoke('system/bluetooth'),

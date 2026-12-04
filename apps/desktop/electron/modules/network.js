@@ -30,6 +30,8 @@ const {
 } = require('../wifiOperations')
 const wifiSession = require('../wifiSession')
 const { readEthernetSwitchesWifiOff } = require('../wifiSwitching')
+const { readConnectedWifiPassword } = require('../wifiPassword')
+const { guardHandlers, SETTINGS_WINDOW } = require('../trustedSenders')
 const batterySaver = require('./batterySaver')
 const { readNetworkDetails } = require('./networkDetails')
 const { answerSync } = require('../ipc')
@@ -530,6 +532,8 @@ function handleWillQuit() {
   disposeNetworkNative()
 }
 
+const readWifiPassword = singleFlight(() => readConnectedWifiPassword())
+
 module.exports = {
   handlers: {
     'network/wifi-signal': () => cachedStatus,
@@ -539,6 +543,9 @@ module.exports = {
     'network/wifi-disconnect': () => disconnectWifi(),
     'network/wifi-radio-set': (_event, enabled) => setWifiRadio(enabled),
     'network/details': () => networkDetails(),
+    ...guardHandlers({
+      'network/wifi-password': () => readWifiPassword(),
+    }, [SETTINGS_WINDOW]),
   },
 
   start(broadcast) {
