@@ -1,7 +1,15 @@
 const FILE_EXPLORER_AUMID = 'Microsoft.Windows.Explorer'
+const ELEVATION_REQUIRED_CODE = '0x800702e4'
 
 function isPackagedAumid(appId) {
-  return appId.includes('!')
+  const value = String(appId || '')
+  if (!value || /[\\/:]/.test(value)) return false
+  const parts = value.split('!')
+  return parts.length === 2 && parts[0].length > 0 && parts[1].length > 0
+}
+
+function isElevationRequiredError(error) {
+  return String(error?.message ?? error ?? '').toLowerCase().includes(ELEVATION_REQUIRED_CODE)
 }
 
 function prefersPowerShellActivation(isPackaged, env) {
@@ -17,7 +25,14 @@ function logActivationFailure(error) {
   console.error('[appActivator]', error?.message ?? error)
 }
 
-function createAppActivator({ loadNative, loadPowerShell, prefersPowerShell, openAppsFolderItem, logFailure }) {
+function createAppActivator({
+  loadNative,
+  loadPowerShell,
+  prefersPowerShell,
+  openAppsFolderItem,
+  openAppsFolderItemElevated,
+  logFailure,
+}) {
   let backend = null
 
   function activationBackend() {
@@ -27,15 +42,36 @@ function createAppActivator({ loadNative, loadPowerShell, prefersPowerShell, ope
     return backend
   }
 
-  function runOnBackend(work) {
+  function runOnBackend(work, onFailure = logFailure) {
     Promise.resolve()
       .then(() => work(activationBackend()))
-      .catch(logFailure)
+      .catch(onFailure)
+  }
+
+  function fallbackToAppsFolder(appId, error) {
+    logFailure(error)
+    if (isElevationRequiredError(error) && openAppsFolderItemElevated) {
+      openAppsFolderItemElevated(appId)
+    } else {
+      openAppsFolderItem(appId)
+    }
   }
 
   function activate(appId) {
     if (!appId) return
-    if (isPackagedAumid(appId)) runOnBackend((chosen) => chosen.activatePackaged(appId))
+    if (isPackagedAumid(appId)) {
+      runOnBackend(
+        (chosen) => chosen.activatePackaged(appId),
+        (error) => fallbackToAppsFolder(appId, error),
+      )
+    } else {
+      openAppsFolderItem(appId)
+    }
+  }
+
+  function activateElevated(appId) {
+    if (!appId) return
+    if (openAppsFolderItemElevated) openAppsFolderItemElevated(appId)
     else openAppsFolderItem(appId)
   }
 
@@ -47,7 +83,7 @@ function createAppActivator({ loadNative, loadPowerShell, prefersPowerShell, ope
     runOnBackend((chosen) => chosen.warm())
   }
 
-  return { activate, openFileExplorer, warm }
+  return { activate, activateElevated, openFileExplorer, warm }
 }
 
 function openAppsFolderItemThroughShell(appId) {
@@ -55,19 +91,27 @@ function openAppsFolderItemThroughShell(appId) {
   shellExecute(`shell:AppsFolder\\${appId}`, null).catch(() => {})
 }
 
+function openAppsFolderItemElevatedThroughShell(appId) {
+  const { shellExecuteElevated } = require('./shellExecute')
+  shellExecuteElevated(`shell:AppsFolder\\${appId}`).catch(() => {})
+}
+
 const shellAppActivator = createAppActivator({
   loadNative: () => require('./appActivatorNative').loadNativeAppActivator(),
   loadPowerShell: () => require('./appActivatorPowerShell'),
   prefersPowerShell: runningUnpackagedPowerShellPreference,
   openAppsFolderItem: openAppsFolderItemThroughShell,
+  openAppsFolderItemElevated: openAppsFolderItemElevatedThroughShell,
   logFailure: logActivationFailure,
 })
 
 module.exports = {
   activate: shellAppActivator.activate,
+  activateElevated: shellAppActivator.activateElevated,
   openFileExplorer: shellAppActivator.openFileExplorer,
   warm: shellAppActivator.warm,
   createAppActivator,
   isPackagedAumid,
+  isElevationRequiredError,
   prefersPowerShellActivation,
 }

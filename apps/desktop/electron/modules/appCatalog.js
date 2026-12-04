@@ -3,6 +3,7 @@ const fs = require('fs')
 const { execFile } = require('child_process')
 const appIcons = require('./appIcons')
 const appxPackages = require('./appxPackages')
+const { isLocalDrivePath, shouldSkipShortcutTarget } = require('./appCatalogPolicy')
 const plugins = require('./plugins')
 const knownApps = require('../knownApps')
 const { shellLinkInShortcut } = require('../launcherDeepLink')
@@ -15,6 +16,8 @@ const SCAN_DIRS = [
 
 const START_APPS_REFRESH_MIN_GAP = 30000
 const START_APPS_FALLBACK_REFRESH_INTERVAL = 1800000
+const START_APPS_DISCOVERY_TIMEOUT_MS = 45000
+const START_APPS_EMPTY_RETRY_DELAY_MS = 5000
 
 let index = []
 let startApps = []
@@ -70,7 +73,7 @@ function readUrlShortcut(filePath) {
 function getStartApps() {
   return new Promise((resolve) => {
     const script = '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; Get-StartApps | Select-Object Name,AppID | ConvertTo-Json -Compress'
-    execFile('powershell', ['-NoProfile', '-Command', script], { maxBuffer: 16 * 1024 * 1024, windowsHide: true, timeout: 15000 }, (err, stdout) => {
+    execFile('powershell', ['-NoProfile', '-Command', script], { maxBuffer: 16 * 1024 * 1024, windowsHide: true, timeout: START_APPS_DISCOVERY_TIMEOUT_MS }, (err, stdout) => {
       if (err) {
         console.error('[appCatalog] start apps discovery error:', err.message)
         return resolve([])
@@ -180,7 +183,12 @@ function isInDormantFolder(scPath, dormantFolders) {
   return false
 }
 
-function collectLnkItems() {
+function targetExistsOnLocalDrive(target) {
+  if (!isLocalDrivePath(target)) return true
+  try { return fs.existsSync(target) } catch { return false }
+}
+
+function collectLnkItems(startAppNames) {
   const shortcutPaths = []
   for (const dir of SCAN_DIRS) walkShortcuts(dir, shortcutPaths)
 
@@ -201,6 +209,16 @@ function collectLnkItems() {
     const info = readShortcutInfoCached(scPath, isUrl)
     if (!info?.target) continue
     if (info.target.toLowerCase().startsWith('ms-settings:')) continue
+    const expandedTarget = isUrl ? info.target : appIcons.expandEnv(info.target)
+    const hasStartApp = startAppNames.has(dedupeKey)
+    if (shouldSkipShortcutTarget({
+      target: expandedTarget,
+      isUrl,
+      exists: hasStartApp ? targetExistsOnLocalDrive(expandedTarget) : true,
+      hasStartApp,
+    })) {
+      continue
+    }
 
     if (BLOCKED_NAMES.has(dedupeKey)) continue
     if (seenNames.has(dedupeKey)) continue
@@ -289,7 +307,8 @@ async function resolveLnkIcons(iconItems, generic) {
 }
 
 async function buildIndex() {
-  const { items, seenNames } = collectLnkItems()
+  const startAppNames = new Set(startApps.map((app) => app.name.toLowerCase()))
+  const { items, seenNames } = collectLnkItems(startAppNames)
 
   items.sort((a, b) => a.name.localeCompare(b.name))
   for (let i = 0; i < items.length; i++) items[i].id = i
@@ -315,9 +334,19 @@ async function buildIndex() {
   publishIndex()
 }
 
+let emptyStartAppsRetried = false
+
 async function refreshStartApps() {
   const apps = await getStartApps()
-  if (apps.length > 0) startApps = apps
+  if (apps.length > 0) {
+    startApps = apps
+    emptyStartAppsRetried = false
+  } else if (startApps.length === 0 && !emptyStartAppsRetried) {
+    emptyStartAppsRetried = true
+    setTimeout(() => {
+      refreshStartApps().catch((e) => console.error('[appCatalog] start apps retry error:', e.message))
+    }, START_APPS_EMPTY_RETRY_DELAY_MS)
+  }
   await buildIndex()
 }
 
