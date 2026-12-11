@@ -4,7 +4,7 @@ const koffi = require('koffi')
 const {
   addEntry,
   removeEntry,
-  restoreEntry,
+  restoreEntries,
   clearUnpinned,
   findEntry,
   findSameContent,
@@ -200,7 +200,7 @@ function rememberSource(source) {
 
 function remember(content, source) {
   rememberSource(source)
-  entries = addEntry(entries, { ...content, id: newEntryId(), copiedAt: Date.now(), pinned: false, appKey: source?.appKey ?? null })
+  entries = addEntry(entries, { ...content, id: newEntryId(), copiedAt: Date.now(), pinned: false, inHistory: true, appKey: source?.appKey ?? null })
   changed()
   return entries[0]
 }
@@ -331,7 +331,7 @@ function publish() {
 }
 
 function keptEntries() {
-  return lastRemoved ? [...entries, lastRemoved.entry] : entries
+  return lastRemoved ? [...entries, ...lastRemoved.items.map(({ entry }) => entry)] : entries
 }
 
 function saveNow() {
@@ -409,24 +409,41 @@ async function restore(sender, id) {
   }
 }
 
+function clearSystemClipboard() {
+  try {
+    electron().clipboard.clear()
+    noteClipboardWrittenByAlpine(null)
+  } catch (e) {
+    console.error('[clipboardHistory] clear error:', e.message)
+  }
+}
+
 function forgetLastRemoved() {
   if (lastRemoved) clearTimeout(lastRemoved.timer)
   lastRemoved = null
 }
 
-function rememberRemoved(entry, index) {
+function rememberRemoved(items, hiddenIds = []) {
   forgetLastRemoved()
   const timer = setTimeout(() => {
     lastRemoved = null
     scheduleSave()
   }, UNDO_REMOVE_MS)
-  lastRemoved = { entry, index, timer }
+  lastRemoved = { items, hiddenIds, timer }
 }
 
-function remove(id) {
+function remove(id, options) {
+  const includePinned = options?.includePinned === true
   const index = entries.findIndex((entry) => entry.id === id)
-  if (index >= 0) rememberRemoved(entries[index], index)
-  entries = removeEntry(entries, id)
+  if (index >= 0) {
+    const target = entries[index]
+    if (target.pinned && !includePinned) {
+      if (target.inHistory !== false) rememberRemoved([], [id])
+    } else {
+      rememberRemoved([{ entry: target, index }])
+    }
+  }
+  entries = removeEntry(entries, id, { includePinned })
   changed()
   return snapshot()
 }
@@ -435,11 +452,13 @@ function undoRemove() {
   const removed = lastRemoved
   forgetLastRemoved()
   if (!removed) return { id: null }
-  const restored = restoreEntry(entries, removed.entry, removed.index)
+  const restored = restoreEntries(entries, removed.items, removed.hiddenIds)
   if (restored === entries) return { id: null }
   entries = restored
   changed()
-  return { id: removed.entry.id }
+  const restoredIds = [...removed.items.map(({ entry }) => entry.id), ...removed.hiddenIds]
+  const firstId = restoredIds.find((id) => findEntry(restored, id)) ?? null
+  return { id: firstId }
 }
 
 function pin(id, pinned) {
@@ -449,7 +468,12 @@ function pin(id, pinned) {
 }
 
 function clear() {
+  const removed = entries.map((entry, index) => ({ entry, index })).filter(({ entry }) => !entry.pinned)
+  const hiddenIds = entries.filter((entry) => entry.pinned && entry.inHistory !== false).map((entry) => entry.id)
+  if (removed.length > 0 || hiddenIds.length > 0) rememberRemoved(removed, hiddenIds)
+  else forgetLastRemoved()
   entries = clearUnpinned(entries)
+  clearSystemClipboard()
   changed()
   return snapshot()
 }
@@ -494,7 +518,9 @@ async function dropGenericIcons() {
 }
 
 function flushOnQuit() {
-  if (saveTimer) saveNow()
+  const hadRemoved = Boolean(lastRemoved)
+  forgetLastRemoved()
+  if (saveTimer || hadRemoved) saveNow()
 }
 
 module.exports = {
@@ -511,7 +537,7 @@ module.exports = {
     'clipboard/history-read-image-text': (_event, id) => {
       loadImageText(id)
     },
-    'clipboard/history-remove': (_event, id) => remove(id),
+    'clipboard/history-remove': (_event, id, options) => remove(id, options),
     'clipboard/history-undo-remove': () => undoRemove(),
     'clipboard/history-pin': (_event, id, pinned) => pin(id, pinned),
     'clipboard/history-clear': () => clear(),

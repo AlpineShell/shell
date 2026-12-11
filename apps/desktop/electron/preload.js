@@ -293,7 +293,7 @@ contextBridge.exposeInMainWorld('clipboardHistory', {
   restore: (id) => ipcRenderer.invoke('clipboard/history-restore', id),
   restoreImageText: (id) => ipcRenderer.invoke('clipboard/history-restore-image-text', id),
   readImageText: (id) => ipcRenderer.invoke('clipboard/history-read-image-text', id),
-  remove: (id) => ipcRenderer.invoke('clipboard/history-remove', id),
+  remove: (id, options) => ipcRenderer.invoke('clipboard/history-remove', id, options),
   undoRemove: () => ipcRenderer.invoke('clipboard/history-undo-remove'),
   pin: (id, pinned) => ipcRenderer.invoke('clipboard/history-pin', id, pinned),
   clear: () => ipcRenderer.invoke('clipboard/history-clear'),

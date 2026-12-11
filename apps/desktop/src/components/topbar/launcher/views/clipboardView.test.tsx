@@ -21,6 +21,7 @@ const HISTORY: ClipboardHistory = {
 type KeyHandler = (event: KeyboardEvent) => boolean
 
 let clipboardHistory: Record<string, ReturnType<typeof vi.fn>>
+let emitHistoryChanged: ((history: ClipboardHistory) => void) | null
 let launcher: Record<string, ReturnType<typeof vi.fn>>
 let keyHandler: KeyHandler | null
 
@@ -36,9 +37,13 @@ class VisibleEverywhere {
 }
 
 function stubBridges(history: ClipboardHistory = HISTORY, prefs: ClipboardPrefs = { retention: "month", websitePreviews: true, showPreview: true }) {
+  emitHistoryChanged = null
   clipboardHistory = {
     entries: vi.fn(() => Promise.resolve(history)),
-    onChanged: vi.fn(() => () => {}),
+    onChanged: vi.fn((callback: (next: ClipboardHistory) => void) => {
+      emitHistoryChanged = callback
+      return () => { emitHistoryChanged = null }
+    }),
     visual: vi.fn(() => Promise.resolve("data:image/jpeg;base64,AA==")),
     restore: vi.fn(() => Promise.resolve({ ok: true })),
     remove: vi.fn(() => Promise.resolve(history)),
@@ -46,6 +51,7 @@ function stubBridges(history: ClipboardHistory = HISTORY, prefs: ClipboardPrefs 
     restoreImageText: vi.fn(() => Promise.resolve({ ok: true })),
     readImageText: vi.fn(() => Promise.resolve()),
     pin: vi.fn(() => Promise.resolve(history)),
+    clear: vi.fn(() => Promise.resolve({ entries: [], apps: {} })),
     picture: vi.fn(() => Promise.resolve(null)),
     prefs: vi.fn(() => Promise.resolve(prefs)),
     onPrefsChanged: vi.fn(() => () => {}),
@@ -243,6 +249,57 @@ describe("ClipboardView", () => {
     await openView("", slot)
     expect(within(slot).queryByRole("button", { name: /Paste text/ })).toBeNull()
     slot.remove()
+  })
+
+  it("clears the clipboard from the Clear all button and lets you undo even after the list empties", async () => {
+    await openView()
+    fireEvent.click(screen.getByRole("button", { name: /Clear all/ }))
+    expect(clipboardHistory.clear).toHaveBeenCalled()
+    await act(async () => {
+      emitHistoryChanged?.({ entries: [], apps: {} })
+    })
+    expect(screen.getByText("Nothing copied yet")).toBeTruthy()
+    expect(screen.getByRole("status").textContent).toContain("Cleared")
+    fireEvent.click(screen.getByRole("button", { name: /Undo/ }))
+    expect(clipboardHistory.undoRemove).toHaveBeenCalled()
+    expect(screen.queryByRole("status")).toBeNull()
+  })
+
+  it("clears all with Ctrl+Shift+Delete and undoes with Ctrl+Z after the list empties", async () => {
+    await openView()
+    await press("Delete", { ctrlKey: true, shiftKey: true })
+    expect(clipboardHistory.clear).toHaveBeenCalled()
+    expect(clipboardHistory.remove).not.toHaveBeenCalled()
+    await act(async () => {
+      emitHistoryChanged?.({ entries: [], apps: {} })
+    })
+    await press("z", { ctrlKey: true })
+    expect(clipboardHistory.undoRemove).toHaveBeenCalled()
+    expect(screen.queryByRole("status")).toBeNull()
+  })
+
+  it("keeps cleared favorites in Pinned while leaving History empty and hiding Clear all", async () => {
+    const pinnedNote: ClipboardHistoryEntry = { ...HISTORY.entries[3], pinned: true, inHistory: false }
+    await openView()
+    fireEvent.click(screen.getByRole("button", { name: /Clear all/ }))
+    await act(async () => {
+      emitHistoryChanged?.({ entries: [pinnedNote], apps: {} })
+    })
+    expect(screen.getByText("Nothing copied yet")).toBeTruthy()
+    expect(screen.getByRole("status").textContent).toContain("Cleared")
+    expect(screen.queryByRole("button", { name: /Clear all/ })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Pinned" }))
+    expect(screen.getByText("Move the review to Thursday")).toBeTruthy()
+    await press("Delete")
+    expect(clipboardHistory.remove).toHaveBeenCalledWith("note", { includePinned: true })
+  })
+
+  it("hides Clear all on the Pinned tab and finds cleared favorites when searching", async () => {
+    const pinnedNote: ClipboardHistoryEntry = { ...HISTORY.entries[3], pinned: true, inHistory: false }
+    stubBridges({ entries: [pinnedNote], apps: {} })
+    await openView("Thursday")
+    expect(screen.getByText("Move the review to Thursday")).toBeTruthy()
+    expect(screen.queryByRole("button", { name: /Clear all/ })).toBeNull()
   })
 
   it("says so when nothing has been copied", async () => {
