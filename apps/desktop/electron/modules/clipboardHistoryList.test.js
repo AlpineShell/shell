@@ -7,6 +7,7 @@ const {
   addEntry,
   removeEntry,
   restoreEntry,
+  restoreEntries,
   clearUnpinned,
   findEntry,
   findSameContent,
@@ -34,10 +35,10 @@ describe('addEntry', () => {
   })
 
   it('moves a repeated copy to the top and keeps its id, pin and picture', () => {
-    const earlier = textEntry('1', 'same', { pinned: true, appKey: 'chrome', visual: { blob: 'shot', type: 'image/jpeg' } })
+    const earlier = textEntry('1', 'same', { pinned: true, inHistory: false, appKey: 'chrome', visual: { blob: 'shot', type: 'image/jpeg' } })
     const entries = addEntry([textEntry('2', 'other'), earlier], textEntry('3', 'same', { copiedAt: 9 }))
     expect(entries.map((entry) => entry.id)).toEqual(['1', '2'])
-    expect(entries[0]).toMatchObject({ copiedAt: 9, pinned: true, appKey: 'chrome', visual: { blob: 'shot' } })
+    expect(entries[0]).toMatchObject({ copiedAt: 9, pinned: true, inHistory: true, appKey: 'chrome', visual: { blob: 'shot' } })
   })
 
   it('takes the source and picture of the repeated copy when it has them', () => {
@@ -85,15 +86,25 @@ describe('removing, clearing and pinning', () => {
     expect(findEntry(entries, '2')?.text).toBe('b')
   })
 
-  it('clears everything except the pinned copies', () => {
-    const entries = clearUnpinned([textEntry('1', 'a', { pinned: true }), textEntry('2', 'b')])
-    expect(entries.map((entry) => entry.id)).toEqual(['1'])
+  it('keeps a pinned copy in favorites when deleted from history, and removes it when includePinned is set', () => {
+    const pinned = textEntry('1', 'a', { pinned: true })
+    const afterHistoryDelete = removeEntry([pinned, textEntry('2', 'b')], '1')
+    expect(afterHistoryDelete.map((entry) => entry.id)).toEqual(['1', '2'])
+    expect(afterHistoryDelete[0]).toMatchObject({ pinned: true, inHistory: false })
+    expect(removeEntry(afterHistoryDelete, '1', { includePinned: true }).map((entry) => entry.id)).toEqual(['2'])
   })
 
-  it('pins and unpins one entry', () => {
+  it('clears everything except the pinned copies and hides them from history', () => {
+    const entries = clearUnpinned([textEntry('1', 'a', { pinned: true }), textEntry('2', 'b')])
+    expect(entries.map((entry) => entry.id)).toEqual(['1'])
+    expect(entries[0]).toMatchObject({ pinned: true, inHistory: false })
+  })
+
+  it('pins and unpins one entry, dropping an unpinned favorite-only entry', () => {
     const pinned = setPinned([textEntry('1', 'a'), textEntry('2', 'b')], '2', true)
     expect(pinned.map((entry) => entry.pinned)).toEqual([false, true])
     expect(setPinned(pinned, '2', false)[1].pinned).toBe(false)
+    expect(setPinned([textEntry('1', 'a', { pinned: true, inHistory: false })], '1', false)).toEqual([])
   })
 })
 
@@ -137,6 +148,36 @@ describe('restoreEntry', () => {
   })
 })
 
+describe('restoreEntries', () => {
+  it('puts cleared entries back in their original places and restores hidden pinned ones to history', () => {
+    const pinned = textEntry('2', 'keep', { pinned: true, inHistory: false })
+    const olderFavorite = textEntry('5', 'stay-favorite-only', { pinned: true, inHistory: false })
+    const removed = [
+      { entry: textEntry('1', 'first'), index: 0 },
+      { entry: textEntry('3', 'third'), index: 2 },
+      { entry: textEntry('4', 'fourth'), index: 3 },
+    ]
+    const restored = restoreEntries([pinned, olderFavorite], removed, ['2'])
+    expect(restored.map((entry) => entry.id)).toEqual(['1', '2', '3', '4', '5'])
+    expect(restored[1].inHistory).toBe(true)
+    expect(restored[4].inHistory).toBe(false)
+  })
+
+  it('skips entries copied again meanwhile and keeps restoring the rest', () => {
+    const entries = [textEntry('9', 'first')]
+    const removed = [
+      { entry: textEntry('1', 'first'), index: 0 },
+      { entry: textEntry('2', 'second'), index: 1 },
+    ]
+    expect(restoreEntries(entries, removed).map((entry) => entry.id)).toEqual(['9', '2'])
+  })
+
+  it('returns the same list when nothing can be restored', () => {
+    const entries = [textEntry('9', 'first')]
+    expect(restoreEntries(entries, [{ entry: textEntry('1', 'first'), index: 0 }])).toBe(entries)
+  })
+})
+
 describe('summarizeEntries', () => {
   it('sends a shortened preview of long text and leaves out rich formats', () => {
     const entry = { ...textEntry('1', 'x'.repeat(5000)), html: '<b>x</b>' }
@@ -162,7 +203,7 @@ describe('summarizeEntries', () => {
 
   it('sends an image as its size and picture key, never the picture or the full image', () => {
     const [summary] = summarizeEntries([imageEntry('2', 'k')])
-    expect(summary).toEqual({ id: '2', kind: 'image', copiedAt: 1, pinned: false, appKey: null, visual: 'thumb-2', width: 10, height: 20, imageText: null })
+    expect(summary).toEqual({ id: '2', kind: 'image', copiedAt: 1, pinned: false, inHistory: true, appKey: null, visual: 'thumb-2', width: 10, height: 20, imageText: null })
     expect(summarizeEntries([imageEntry('3', 'k', { imageText: 'Invoice 42' })])[0].imageText).toBe('Invoice 42')
   })
 

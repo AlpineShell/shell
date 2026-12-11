@@ -648,6 +648,7 @@ declare global {
     id: string
     copiedAt: number
     pinned: boolean
+    inHistory?: boolean
     appKey: string | null
     visual: string | null
   }
@@ -2276,7 +2277,7 @@ declare global {
       restore: (id: string) => Promise<{ ok: boolean }>
       restoreImageText: (id: string) => Promise<{ ok: boolean }>
       readImageText: (id: string) => Promise<void>
-      remove: (id: string) => Promise<ClipboardHistory>
+      remove: (id: string, options?: { includePinned?: boolean }) => Promise<ClipboardHistory>
       undoRemove: () => Promise<{ id: string | null }>
       pin: (id: string, pinned: boolean) => Promise<ClipboardHistory>
       clear: () => Promise<ClipboardHistory>

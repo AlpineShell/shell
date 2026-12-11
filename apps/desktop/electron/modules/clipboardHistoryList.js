@@ -5,6 +5,10 @@ const MAX_IMAGE_ENTRIES = 40
 const PREVIEW_TEXT_LENGTH = 2000
 const PREVIEW_FILE_COUNT = 20
 
+function isInHistory(entry) {
+  return entry.inHistory !== false
+}
+
 function hasSameContent(a, b) {
   return a.contentKey === b.contentKey && (a.kind === 'image') === (b.kind === 'image') && (a.kind === 'files') === (b.kind === 'files')
 }
@@ -17,6 +21,7 @@ function mergeRepeatedCopy(existing, entry) {
   return {
     ...existing,
     copiedAt: entry.copiedAt,
+    inHistory: true,
     appKey: entry.appKey ?? existing.appKey,
     visual: entry.visual ?? existing.visual,
     payload: entry.payload ?? existing.payload,
@@ -44,8 +49,12 @@ function addEntry(entries, entry, limits = { entries: MAX_ENTRIES, images: MAX_I
   return capEntries([added, ...entries.filter((other) => other !== existing)], limits)
 }
 
-function removeEntry(entries, id) {
-  return entries.filter((entry) => entry.id !== id)
+function removeEntry(entries, id, { includePinned = false } = {}) {
+  if (includePinned) return entries.filter((entry) => entry.id !== id)
+  return entries.flatMap((entry) => {
+    if (entry.id !== id) return [entry]
+    return entry.pinned ? [isInHistory(entry) ? { ...entry, inHistory: false } : entry] : []
+  })
 }
 
 function restoreEntry(entries, entry, index) {
@@ -54,8 +63,25 @@ function restoreEntry(entries, entry, index) {
   return [...entries.slice(0, at), entry, ...entries.slice(at)]
 }
 
+function restoreEntries(entries, removed, hiddenIds = []) {
+  const hiddenSet = new Set(hiddenIds)
+  let changed = false
+  const shown = hiddenSet.size === 0
+    ? entries
+    : entries.map((entry) => {
+        if (!hiddenSet.has(entry.id) || isInHistory(entry)) return entry
+        changed = true
+        return { ...entry, inHistory: true }
+      })
+  const ordered = [...removed].sort((a, b) => a.index - b.index)
+  const restored = ordered.reduce((list, { entry, index }) => restoreEntry(list, entry, index), shown)
+  return changed || restored !== shown ? restored : entries
+}
+
 function clearUnpinned(entries) {
-  return entries.filter((entry) => entry.pinned)
+  return entries
+    .filter((entry) => entry.pinned)
+    .map((entry) => (isInHistory(entry) ? { ...entry, inHistory: false } : entry))
 }
 
 function findEntry(entries, id) {
@@ -63,7 +89,12 @@ function findEntry(entries, id) {
 }
 
 function setPinned(entries, id, pinned) {
-  return entries.map((entry) => (entry.id === id ? { ...entry, pinned: pinned === true } : entry))
+  const nextPinned = pinned === true
+  return entries.flatMap((entry) => {
+    if (entry.id !== id) return [entry]
+    if (!nextPinned && !isInHistory(entry)) return []
+    return [{ ...entry, pinned: nextPinned }]
+  })
 }
 
 function setVisual(entries, id, visual) {
@@ -113,6 +144,7 @@ function summarizeEntry(entry) {
     kind: entry.kind,
     copiedAt: entry.copiedAt,
     pinned: entry.pinned === true,
+    inHistory: isInHistory(entry),
     appKey: entry.appKey ?? null,
     visual: entry.visual?.blob ?? null,
     ...kindDetails(entry),
@@ -150,6 +182,7 @@ module.exports = {
   addEntry,
   removeEntry,
   restoreEntry,
+  restoreEntries,
   clearUnpinned,
   findEntry,
   findSameContent,

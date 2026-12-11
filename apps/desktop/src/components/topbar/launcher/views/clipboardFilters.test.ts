@@ -33,6 +33,20 @@ describe('clipboardFilterChips', () => {
     expect(chips.map((chip) => chip.id)).toEqual(['pinned', 'history', 'texts'])
     expect(chips[0].count).toBe(1)
   })
+
+  it('keeps cleared favorites in Pinned without counting them in History or type chips', () => {
+    const clearedFavorite = text('1', 'a', { pinned: true, inHistory: false })
+    const chips = clipboardFilterChips([clearedFavorite])
+    expect(chips).toEqual([
+      { id: 'pinned', label: 'Pinned', count: 1 },
+      { id: 'history', label: 'History', count: 0 },
+    ])
+    expect(entriesForFilter([clearedFavorite], 'history')).toEqual([])
+    expect(entriesForFilter([clearedFavorite], 'texts')).toEqual([])
+    expect(entriesForFilter([clearedFavorite], 'pinned').map((entry) => entry.id)).toEqual(['1'])
+    expect(availableFilter('history', chips, false)).toBe('history')
+    expect(availableFilter('history', chips, true)).toBe('pinned')
+  })
 })
 
 describe('filters', () => {
