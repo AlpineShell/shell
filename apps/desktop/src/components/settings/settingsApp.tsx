@@ -1,4 +1,4 @@
-import { Component, Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Component, Fragment, Suspense, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Puzzle } from 'lucide-react'
 import { SearchField } from '@alpine/ui'
 import { SETTINGS_SECTIONS, settingsPageByRoute } from '../../settings/registry'
@@ -302,7 +302,9 @@ export default function SettingsApp() {
           <div className={searching ? 'hidden' : 'flex min-h-full flex-col'}>
             <ParentLink path={currentPath} pluginPages={pluginPages} onNavigate={navigate} />
             <PageErrorBoundary key={currentPath}>
-              <PageRouter path={currentPath} navigate={navigate} />
+              <Suspense fallback={null}>
+                <PageRouter path={currentPath} navigate={navigate} />
+              </Suspense>
             </PageErrorBoundary>
           </div>
           {searching && (

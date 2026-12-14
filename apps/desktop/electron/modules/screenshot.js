@@ -9,6 +9,7 @@ const { thumbnailSize, screenshotFileName, screenshotSavedEvent } = require('./s
 const PARKED_X = -10000
 const PARKED_Y = -10000
 const PAINT_WAIT_MS = 250
+const IDLE_DESTROY_MS = 60000
 
 let toTopbars = null
 let markOverlayPainted = null
@@ -20,6 +21,7 @@ let overlayWindowFactory = null
 let overlayLoaded = null
 let rendererReady = null
 let rendererReadyResolve = null
+let idleDestroyTimer = null
 let capturedImage = null
 let capturedDisplay = null
 let active = false
@@ -32,7 +34,24 @@ function armRendererReady() {
   })
 }
 
+function clearIdleDestroyTimer() {
+  if (!idleDestroyTimer) return
+  clearTimeout(idleDestroyTimer)
+  idleDestroyTimer = null
+}
+
+function scheduleIdleDestroy() {
+  clearIdleDestroyTimer()
+  idleDestroyTimer = setTimeout(() => {
+    idleDestroyTimer = null
+    if (active || showInFlight || !overlayWindow || overlayWindow.isDestroyed()) return
+    overlayWindow.destroy()
+  }, IDLE_DESTROY_MS)
+  idleDestroyTimer.unref?.()
+}
+
 function ensureOverlayWindow() {
+  clearIdleDestroyTimer()
   if (overlayWindow && !overlayWindow.isDestroyed()) return
   if (!overlayWindowFactory) return
   armRendererReady()
@@ -49,6 +68,7 @@ function ensureOverlayWindow() {
     if (input.type === 'keyDown' && input.key === 'Escape') hideOverlay()
   })
   overlayWindow.on('closed', () => {
+    clearIdleDestroyTimer()
     overlayWindow = null
     overlayLoaded = null
     rendererReady = null
@@ -76,8 +96,8 @@ function keepOverlayShownOffScreen() {
   disableWindowTransitions(overlayWindow)
   overlayWindow.setIgnoreMouseEvents(true)
   overlayWindow.setOpacity(0)
-  overlayWindow.setPosition(PARKED_X, PARKED_Y)
-  if (!overlayWindow.isVisible()) overlayWindow.showInactive()
+  overlayWindow.setBounds({ x: PARKED_X, y: PARKED_Y, width: 1, height: 1 })
+  overlayWindow.hide()
 }
 
 function giveFocusBack() {
@@ -90,8 +110,10 @@ function parkOverlay() {
   if (!overlayWindow || overlayWindow.isDestroyed()) return
   overlayWindow.setIgnoreMouseEvents(true)
   overlayWindow.setOpacity(0)
-  overlayWindow.setPosition(PARKED_X, PARKED_Y)
+  overlayWindow.setBounds({ x: PARKED_X, y: PARKED_Y, width: 1, height: 1 })
+  overlayWindow.hide()
   giveFocusBack()
+  scheduleIdleDestroy()
 }
 
 function overlayPainted() {

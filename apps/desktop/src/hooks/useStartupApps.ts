@@ -9,8 +9,11 @@ export function useStartupApps() {
     let alive = true
     const apply = (data: StartupEntry[]) => { cache = data; if (alive) setState(data) }
     window.shell.apps.startup().then(apply)
-    window.shell.apps.onStartupChanged(apply)
-    return () => { alive = false }
+    const unsubscribe = window.shell.apps.onStartupChanged(apply)
+    return () => {
+      alive = false
+      unsubscribe?.()
+    }
   }, [])
 
   return state

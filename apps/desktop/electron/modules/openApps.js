@@ -34,7 +34,7 @@ const WIN_EVENT_RANGES = [
 ]
 
 const REFRESH_THROTTLE_MS = 100
-const SWEEP_INTERVAL_MS = 1000
+const SWEEP_INTERVAL_MS = 10000
 
 const HIDDEN_PROCESS_NAMES = new Set(['powershell', 'conhost', 'cmd'])
 const SHELL_PROCESS_NAMES = new Set(['electron', 'alpine-shell', 'alpine shell'])

@@ -15,9 +15,19 @@ const GetShellWindow = user32.func('__stdcall', 'GetShellWindow', 'uintptr_t', [
 const SHELL_PROCESS_NAMES = new Set(['electron', 'alpine-shell', 'alpine shell'])
 const SETTINGS_TITLE = 'Settings'
 
+const MAX_EXE_ICON_CACHE = 256
+const MAX_PLUGIN_ICON_CACHE = 64
+
 const exeIconCache = new Map()
 const pluginIconCache = new Map()
 let exposedOwnWindowsProvider = null
+
+function setBoundedCache(cache, key, value, maxSize) {
+  if (cache.size >= maxSize && !cache.has(key)) {
+    cache.delete(cache.keys().next().value)
+  }
+  cache.set(key, value)
+}
 
 function setExposedOwnWindows(provider) {
   exposedOwnWindowsProvider = typeof provider === 'function' ? provider : null
@@ -60,17 +70,17 @@ async function exeIcon(exePath) {
   if (/\\WindowsApps\\/i.test(exePath)) {
     const packaged = await appIcons.iconForFile(exePath)
     if (packaged) {
-      exeIconCache.set(key, packaged)
+      setBoundedCache(exeIconCache, key, packaged, MAX_EXE_ICON_CACHE)
       return packaged
     }
   }
   try {
     const { app } = require('electron')
     const dataUrl = (await app.getFileIcon(exePath, { size: 'normal' })).toDataURL()
-    exeIconCache.set(key, dataUrl)
+    setBoundedCache(exeIconCache, key, dataUrl, MAX_EXE_ICON_CACHE)
     return dataUrl
   } catch {
-    exeIconCache.set(key, null)
+    setBoundedCache(exeIconCache, key, null, MAX_EXE_ICON_CACHE)
     return ''
   }
 }
@@ -85,7 +95,7 @@ function pluginIcon(iconPath) {
   } catch (e) {
     console.error('[switcherWindows] plugin icon read failed:', iconPath, '-', e && e.message)
   }
-  pluginIconCache.set(iconPath, dataUrl)
+  setBoundedCache(pluginIconCache, iconPath, dataUrl, MAX_PLUGIN_ICON_CACHE)
   return dataUrl
 }
 
@@ -112,12 +122,8 @@ async function describeWindow(hwnd) {
 }
 
 async function describeAll() {
-  const described = []
-  for (const hwnd of listHandles()) {
-    const entry = await describeWindow(hwnd)
-    if (entry) described.push(entry)
-  }
-  return described
+  const entries = await Promise.all(listHandles().map((hwnd) => describeWindow(hwnd)))
+  return entries.filter(Boolean)
 }
 
 module.exports = { setExposedOwnWindows, isEligible, listHandles, describeWindow, describeAll, exeIcon }

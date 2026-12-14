@@ -403,18 +403,39 @@ function findItem(id) {
   return index.find((i) => i.id === id)
 }
 
+const INITIAL_SCAN_DELAY_MS = 2500
+let initialScanTimer = null
+let initialScanStarted = false
+
+function runInitialScan() {
+  if (initialScanStarted) return
+  initialScanStarted = true
+  if (initialScanTimer) {
+    clearTimeout(initialScanTimer)
+    initialScanTimer = null
+  }
+  lastStartAppsRefresh = Date.now()
+  refreshStartApps().catch((e) => console.error('[appCatalog] start apps error:', e.message))
+}
+
 module.exports = {
   handlers: {
-    'launcher/index': () => index,
-    'apps/catalog': () => index,
+    'launcher/index': () => {
+      runInitialScan()
+      return index
+    },
+    'apps/catalog': () => {
+      runInitialScan()
+      return index
+    },
   },
   findItem,
   scheduleRebuild,
   scheduleStartAppsRefresh,
   start(b) {
     broadcast = b
-    lastStartAppsRefresh = Date.now()
-    refreshStartApps().catch((e) => console.error('[appCatalog] start apps error:', e.message))
+    initialScanTimer = setTimeout(runInitialScan, INITIAL_SCAN_DELAY_MS)
+    initialScanTimer.unref?.()
     watchScanDirs()
     plugins.onPluginsChanged(scheduleRebuild)
     if (!appxPackages.watchPackages(onInstalledPackagesChanged, startFallbackStartAppsRefresh)) {

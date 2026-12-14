@@ -1,10 +1,12 @@
 const { app } = require('electron')
 const path = require('path')
 const fs = require('fs')
-const { runPowerShell } = require('../powershell')
+const { readCurrentUserStringValue } = require('../registryWatch')
 const { answerSync } = require('../ipc')
 
 const STORE_FILE = 'clock-prefs.json'
+const INTERNATIONAL_KEY = 'Control Panel\\International'
+const SHORT_TIME_VALUE = 'sShortTime'
 const TIME_FORMATS = ['auto', '12h', '24h']
 const DAY_COUNTS = [1, 2, 3]
 
@@ -73,8 +75,8 @@ function applyPartial(partial) {
   if (typeof partial.showTasks === 'boolean') showTasks = partial.showTasks
 }
 
-async function detectSystemTimeFormat() {
-  const pattern = await runPowerShell('(Get-Culture).DateTimeFormat.ShortTimePattern')
+function detectSystemTimeFormat() {
+  const pattern = readCurrentUserStringValue(INTERNATIONAL_KEY, SHORT_TIME_VALUE)
   const detected = parseShortTimePattern(pattern)
   if (detected && detected !== systemTimeFormat) {
     systemTimeFormat = detected

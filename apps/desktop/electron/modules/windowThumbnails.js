@@ -14,10 +14,11 @@ const EVENT_SYSTEM_FOREGROUND = 0x0003
 
 const THUMBNAIL_MAX_WIDTH = 320
 const THUMBNAIL_MAX_HEIGHT = 200
-const SWEEP_INTERVAL_MS = 4000
+const SWEEP_INTERVAL_MS = 15000
 const FIRST_SWEEP_DELAY_MS = 1500
 const FOREGROUND_CAPTURE_DELAY_MS = 250
 const MAX_FILLS_PER_SWEEP = 3
+const MAX_THUMBNAIL_CACHE = 32
 const BOOT_SETTLE_MS = 60000
 const SLOW_WINDOW_RETRY_MS = 60000
 
@@ -77,6 +78,9 @@ async function capture(hwnd, { allowScreenCopy = true } = {}) {
     if (shot.status !== 'captured') return cached(hwnd)
     const fingerprint = shotFingerprint(shot)
     const url = urlForShot(hwnd, shot, fingerprint)
+    if (thumbnailCache.size >= MAX_THUMBNAIL_CACHE && !thumbnailCache.has(hwnd)) {
+      thumbnailCache.delete(thumbnailCache.keys().next().value)
+    }
     thumbnailCache.set(hwnd, { url, ts: Date.now(), fingerprint })
     return url
   } catch (e) {
@@ -153,18 +157,23 @@ function stopWarming() {
   foregroundCaptureTimer = null
 }
 
+function ensureSweepTimer() {
+  if (sweepTimer) return
+  sweepTimer = setInterval(sweep, SWEEP_INTERVAL_MS)
+  sweepTimer.unref?.()
+}
+
 function startWarming({ isPaused }) {
   const { app } = require('electron')
   pausedWhile = isPaused
   bootSettleUntil = Date.now() + BOOT_SETTLE_MS
   unsubscribeForeground = winEvents.subscribe('windowThumbnails', [EVENT_SYSTEM_FOREGROUND], onForegroundChanged)
-  sweepTimer = setInterval(sweep, SWEEP_INTERVAL_MS)
-  setTimeout(sweep, FIRST_SWEEP_DELAY_MS)
   app.on('will-quit', stopWarming)
 }
 
 function arm() {
   armed = true
+  ensureSweepTimer()
 }
 
 module.exports = { cached, capture, arm, startWarming }

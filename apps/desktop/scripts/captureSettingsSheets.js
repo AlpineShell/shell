@@ -246,7 +246,7 @@ async function main() {
     }
 
     started.electron = startElectron()
-    const desktopTarget = await waitFor(() => findTarget('desktop'))
+    const desktopTarget = await waitFor(async () => (await findTarget('desktop')) ?? (await findTarget('topbar')))
     shell = await openDevtoolsSession(desktopTarget)
 
     restore.tiling = await shell.evaluate('window.shell.tiling.config().then((value) => value.enabled)')

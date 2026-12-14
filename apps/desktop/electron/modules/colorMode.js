@@ -93,15 +93,12 @@ async function setColorMode(value) {
   return refreshColorMode()
 }
 
-function refreshColorModeQuietly() {
-  refreshColorMode().catch((e) => console.error('[colorMode] read failed:', e.message))
-}
-
 function followWindowsColorChanges() {
   const { nativeTheme } = require('electron')
   knownColorMode = nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
-  nativeTheme.on('updated', refreshColorModeQuietly)
-  refreshColorModeQuietly()
+  nativeTheme.on('updated', () => {
+    adoptColorMode(nativeTheme.shouldUseDarkColors ? 'dark' : 'light')
+  })
 }
 
 module.exports = {

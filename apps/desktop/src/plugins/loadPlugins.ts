@@ -60,6 +60,8 @@ export async function loadTopbarPlugins() {
   await Promise.all(
     list.map(async (plugin) => {
       if (plugin.enabled === false || plugin.loadable === false) return
+      const widgets = plugin.contributes?.topbarWidgets ?? []
+      if (widgets.length === 0) return
       try {
         await primePluginSettings(plugin)
         const module = await importPluginModule(plugin.id, pluginRendererEntry(plugin))

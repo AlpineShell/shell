@@ -183,6 +183,9 @@ export default function ChromeCanvas({ barHeight, bg, barBorderColor, hovered, w
                 ctx.restore();
             }
 
+            const backdrop = getSurfaceBackdrop(contentEl);
+            const backdropSurfaceLeft = backdrop?.surface ? backdrop.surface.getBoundingClientRect().left : 0;
+
             if (contentEl) {
                 const bgLeft = centerX - half;
                 const bgRight = centerX + half;
@@ -200,7 +203,6 @@ export default function ChromeCanvas({ barHeight, bg, barBorderColor, hovered, w
                 contentEl.style.clipPath = `inset(${slide}px ${rightHidden}px ${vHidden - slide}px ${leftHidden}px round 0 0 ${r}px ${r}px)`;
             }
 
-            const backdrop = getSurfaceBackdrop(contentEl);
             if (backdrop) {
                 for (const layer of [backdrop.bar, backdrop.surface]) {
                     if (!layer) continue;
@@ -212,8 +214,7 @@ export default function ChromeCanvas({ barHeight, bg, barBorderColor, hovered, w
                 }
                 if (backdrop.bar) backdrop.bar.style.clipPath = `inset(0 0 calc(100% - ${barBottom}px) 0)`;
                 if (backdrop.surface) {
-                    const layerLeft = backdrop.surface.getBoundingClientRect().left;
-                    backdrop.surface.style.clipPath = `path("${surfaceFillPath({ ...geom, centerX: centerX - layerLeft })}")`;
+                    backdrop.surface.style.clipPath = `path("${surfaceFillPath({ ...geom, centerX: centerX - backdropSurfaceLeft })}")`;
                 }
             }
 

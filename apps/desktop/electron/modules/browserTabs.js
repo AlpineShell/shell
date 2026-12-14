@@ -1,11 +1,8 @@
 const launcherPrefs = require('./launcherPrefs')
 const browserTabFavicons = require('./browserTabFavicons')
-const sqliteWorker = require('./sqliteWorker')
 const winFocus = require('./winFocus')
 const { browserTabsBackend } = require('./browserTabsBackend')
 const { activateBrowserTab } = require('./browserTabActivation')
-
-const WARM_DELAY_MS = 30000
 
 let broadcastFn = null
 let listGeneration = 0
@@ -44,12 +41,6 @@ function activateTab(tab) {
   })
 }
 
-function warmBackend() {
-  Promise.resolve()
-    .then(() => browserTabsBackend().warm())
-    .catch((e) => console.error('[browserTabs] warm error:', e?.message ?? e))
-}
-
 module.exports = {
   handlers: {
     'browser-tabs/list': () => (launcherPrefs.getShowBrowserTabs() ? listTabs() : []),
@@ -57,10 +48,5 @@ module.exports = {
   },
   start(broadcast) {
     broadcastFn = broadcast
-    setTimeout(() => {
-      if (!launcherPrefs.getShowBrowserTabs()) return
-      warmBackend()
-      sqliteWorker.warm()
-    }, WARM_DELAY_MS)
   },
 }

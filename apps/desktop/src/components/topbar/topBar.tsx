@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Clock from "./clock";
 import StatusIndicator from "./status/statusIndicator";
 import SystemMenu from "./systemMenu";
@@ -9,11 +9,9 @@ import MicrophoneStatus from "./status/microphoneStatus";
 import DesktopSwitcher from "./desktopSwitcher";
 import SystemTray from "./systemTray";
 import LauncherTrigger from "./launcherTrigger";
-import LauncherPanel from "./launcher/launcherPanel";
 import WindowSwitcherPanel from "./windowSwitcherPanel";
 import DisplayModePanel from "./displayModePanel";
 import SmartScreenPanel from "./smartScreenPanel";
-import { warmRenderableEmojis } from "../../lib/emojiRenderable";
 import { useTopbarColor } from "../../hooks/useTopbarColor";
 import { useForegroundColor } from "../../hooks/useForegroundColor";
 import { useTopbarLayout } from "../../hooks/useTopbarLayout";
@@ -27,6 +25,7 @@ import NoticeStrip from "./noticeStrip";
 import NoticeStatus from "./noticeStatus";
 import { loadTopbarPlugins } from "../../plugins/loadPlugins";
 
+const LauncherPanel = lazy(() => import("./launcher/launcherPanel"));
 const noop = () => {};
 
 const TOPBAR_ELEMENTS: Record<TopbarItemId, () => ReactNode> = {
@@ -75,16 +74,18 @@ export default function TopBar() {
     const [ridgeBackdrop, setRidgeBackdrop] = useState<HTMLSpanElement | null>(null);
 
     useEffect(() => {
-        window.launcher.onShow((data) => { setLauncherMode(data?.mode); setLauncherOpen(true); });
-        window.launcher.onHide(() => setLauncherOpen(false));
+        const unsubShow = window.launcher.onShow((data) => { setLauncherMode(data?.mode); setLauncherOpen(true); });
+        const unsubHide = window.launcher.onHide(() => setLauncherOpen(false));
+        return () => {
+            unsubShow?.();
+            unsubHide?.();
+        };
     }, []);
 
     useEffect(() => {
         loadTopbarPlugins();
         return window.plugins.onReload(() => loadTopbarPlugins());
     }, []);
-
-    useEffect(() => warmRenderableEmojis(), []);
 
     const theme = useMemo(() => ({ darkText, bg, onMenuOpenChange: noop }), [darkText, bg]);
     const leftSlot = useMemo(() => renderSlot(layout, "left"), [layout]);
@@ -113,7 +114,11 @@ export default function TopBar() {
                         {rightSlot}
                     </div>
                 </div>
-                {launcherOpen && <LauncherPanel mode={launcherMode} />}
+                {launcherOpen && (
+                    <Suspense fallback={null}>
+                        <LauncherPanel mode={launcherMode} />
+                    </Suspense>
+                )}
                 {OVERLAY_PANELS}
             </RidgeBackdropProvider>
         </ThemeProvider>

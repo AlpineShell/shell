@@ -3,8 +3,41 @@ import { EMOJIS, type EmojiEntry } from "./emojiData"
 const DETECT_CELL = 18
 const DETECT_COLS = 64
 const TOFU_REFERENCE = "\u{10FFFF}"
+const CACHE_STORAGE_KEY = "alpine.renderableEmojis.v1"
 
 let cache: EmojiEntry[] | null = null
+
+function storageSignature(): string {
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent : ""
+  return `${EMOJIS.length}:${ua}`
+}
+
+function readPersistedRenderable(): EmojiEntry[] | null {
+  try {
+    const raw = localStorage.getItem(CACHE_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { sig?: string; dropped?: number[] }
+    if (parsed.sig !== storageSignature() || !Array.isArray(parsed.dropped)) return null
+    if (parsed.dropped.length === 0) return EMOJIS
+    const dropped = new Set(parsed.dropped)
+    return EMOJIS.filter((_, index) => !dropped.has(index))
+  } catch {
+    return null
+  }
+}
+
+function persistRenderable(renderable: EmojiEntry[]) {
+  try {
+    const kept = new Set(renderable.map((entry) => entry.c))
+    const dropped: number[] = []
+    for (let i = 0; i < EMOJIS.length; i++) {
+      if (!kept.has(EMOJIS[i].c)) dropped.push(i)
+    }
+    localStorage.setItem(CACHE_STORAGE_KEY, JSON.stringify({ sig: storageSignature(), dropped }))
+  } catch {
+    return
+  }
+}
 
 function regionAt(data: Uint8ClampedArray, canvasWidth: number, index: number): Uint8ClampedArray {
   const col = index % DETECT_COLS
@@ -66,8 +99,14 @@ function detectRenderable(): EmojiEntry[] {
 
 export function getRenderableEmojis(): EmojiEntry[] {
   if (cache) return cache
+  const persisted = readPersistedRenderable()
+  if (persisted) {
+    cache = persisted
+    return cache
+  }
   try {
     cache = detectRenderable()
+    persistRenderable(cache)
   } catch {
     cache = EMOJIS
   }

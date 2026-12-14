@@ -237,13 +237,17 @@ function hideThen(action) {
   return action()
 }
 
+let semanticModelPromise = null
+
 function readSemanticModel() {
-  try {
-    return fs.readFileSync(SEMANTIC_MODEL_PATH)
-  } catch (e) {
-    console.error('[launcher] semantic model unavailable:', e.message)
-    return null
+  if (!semanticModelPromise) {
+    semanticModelPromise = fs.promises.readFile(SEMANTIC_MODEL_PATH).catch((e) => {
+      console.error('[launcher] semantic model unavailable:', e.message)
+      semanticModelPromise = null
+      return null
+    })
   }
+  return semanticModelPromise
 }
 
 function runWindowCommand(action) {
