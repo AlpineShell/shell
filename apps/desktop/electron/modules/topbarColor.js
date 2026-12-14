@@ -218,6 +218,7 @@ module.exports = {
         userOverride = { r: color.r, g: color.g, b: color.b, darkText: computeDarkText(color.r, color.g, color.b) }
       } else {
         userOverride = null
+        if (!lastColor && broadcastRef) updateColor(broadcastRef)
       }
       saveOverride()
       const effective = getEffectiveColor()
@@ -225,7 +226,18 @@ module.exports = {
       notifyColorChange()
       return effective
     },
-    'topbar/color-palette': () => lastPalette,
+    'topbar/color-palette': () => {
+      if (lastPalette.length > 0) return lastPalette
+      return resolveWallpaperPath().then((p) => {
+        const result = extractColor(p)
+        if (result) {
+          lastColor = result.color
+          lastPalette = buildPalette(result.clusters)
+          lastWallpaperPath = p
+        }
+        return lastPalette
+      })
+    },
     'topbar/search-icon-get': () => showSearchIcon,
     'topbar/search-icon-set': (_event, value) => {
       showSearchIcon = !!value
@@ -256,7 +268,15 @@ module.exports = {
     broadcastRef = broadcast
     loadOverride()
     notifyColorChange()
-    updateColor(broadcast)
-    onWallpaperPathChange((wallpaperPath) => applyColorForPath(wallpaperPath, broadcast))
+    if (!userOverride) updateColor(broadcast)
+    onWallpaperPathChange((wallpaperPath) => {
+      if (userOverride) {
+        lastWallpaperPath = null
+        lastColor = null
+        lastPalette = []
+        return
+      }
+      applyColorForPath(wallpaperPath, broadcast)
+    })
   },
 }

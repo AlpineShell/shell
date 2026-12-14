@@ -2,10 +2,12 @@ const path = require('path')
 
 const PROCESS_ENTRY = path.join(__dirname, 'windowCaptureProcess.js')
 const CAPTURE_TIMEOUT_MS = 2000
+const IDLE_DISPOSE_MS = 45000
 const MAX_CONSECUTIVE_FAILURES = 3
 const RETRY_DELAY_MS = 60000
 
 let captureProcess = null
+let idleTimer = null
 let nextRequestId = 1
 let consecutiveFailures = 0
 let disabledUntil = 0
@@ -13,12 +15,29 @@ let quitHookInstalled = false
 let queueTail = Promise.resolve()
 const pending = new Map()
 
+function clearIdleTimer() {
+  if (!idleTimer) return
+  clearTimeout(idleTimer)
+  idleTimer = null
+}
+
+function scheduleIdleDispose() {
+  clearIdleTimer()
+  if (!captureProcess || pending.size > 0) return
+  idleTimer = setTimeout(() => {
+    idleTimer = null
+    if (captureProcess && pending.size === 0) dispose()
+  }, IDLE_DISPOSE_MS)
+  idleTimer.unref?.()
+}
+
 function settle(id, outcome) {
   const entry = pending.get(id)
   if (!entry) return
   pending.delete(id)
   clearTimeout(entry.timer)
   entry.resolve(outcome)
+  scheduleIdleDispose()
 }
 
 function settleAll(outcome) {
@@ -39,6 +58,7 @@ function killProcess(proc) {
 
 function forgetProcess(proc) {
   if (captureProcess !== proc) return false
+  clearIdleTimer()
   captureProcess = null
   settleAll({ status: 'unavailable' })
   return true
@@ -86,6 +106,7 @@ function timeOut(proc, id) {
 }
 
 function send(payload) {
+  clearIdleTimer()
   const proc = ensureProcess()
   if (!proc) return Promise.resolve({ status: 'unavailable' })
   const id = nextRequestId++

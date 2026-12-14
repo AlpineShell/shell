@@ -21,17 +21,24 @@ function planChangesShells(plan) {
 }
 
 const PLACEMENT_TOLERANCE_DIP = 2
+const MAX_COMPACT_PASSIVE_HEIGHT_DIP = 80
 
 function within(a, b) {
   return Math.abs(a - b) <= PLACEMENT_TOLERANCE_DIP
 }
 
-function topBarInPlace(topBarBounds, displayBounds, raised) {
+function passiveHeightMatches(actualHeight, displayHeight, passiveHeight) {
+  if (passiveHeight == null) return within(actualHeight, displayHeight)
+  const ceiling = Math.min(displayHeight, Math.max(passiveHeight, MAX_COMPACT_PASSIVE_HEIGHT_DIP)) + PLACEMENT_TOLERANCE_DIP
+  return actualHeight >= passiveHeight - PLACEMENT_TOLERANCE_DIP && actualHeight <= ceiling
+}
+
+function topBarInPlace(topBarBounds, displayBounds, raised, passiveHeight) {
   if (!topBarBounds) return true
   return within(topBarBounds.x, displayBounds.x)
     && within(topBarBounds.y, displayBounds.y)
     && within(topBarBounds.width, displayBounds.width)
-    && (raised || within(topBarBounds.height, displayBounds.height))
+    && (raised || passiveHeightMatches(topBarBounds.height, displayBounds.height, passiveHeight))
 }
 
 function desktopInPlace(desktopBounds, displayBounds) {
@@ -44,7 +51,7 @@ function desktopInPlace(desktopBounds, displayBounds) {
 
 function misplacedShells(placements) {
   return placements
-    .filter((placement) => !topBarInPlace(placement.topBar, placement.display, placement.raised) || !desktopInPlace(placement.desktop, placement.display))
+    .filter((placement) => !topBarInPlace(placement.topBar, placement.display, placement.raised, placement.passiveHeight) || !desktopInPlace(placement.desktop, placement.display))
     .map((placement) => placement.displayId)
 }
 

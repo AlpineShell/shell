@@ -1,5 +1,18 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
+function pageMode() {
+  try {
+    return new URLSearchParams(window.location.search).get('mode')
+  } catch {
+    return null
+  }
+}
+
+const currentPageMode = pageMode()
+const needsWallpaperBoot = currentPageMode === null || currentPageMode === 'desktop'
+const needsTopbarBoot = currentPageMode === 'topbar'
+const needsSettingsBoot = currentPageMode === 'settings'
+
 let bootWallpaper = null
 let bootBluetooth = null
 let bootWifi = null
@@ -8,25 +21,37 @@ let bootSettingsPage = null
 let bootClockPrefs = null
 let bootTopbarLayout = null
 let bootTheme = { name: 'dark', background: '#1f2020' }
-try { bootWallpaper = ipcRenderer.sendSync('windows/wallpaper-init') } catch {}
-try { bootBluetooth = ipcRenderer.sendSync('system/bluetooth-init') } catch {}
-try { bootWifi = ipcRenderer.sendSync('network/wifi-init') } catch {}
-try { bootSettingsIcon = ipcRenderer.sendSync('windows/settings-icon') } catch {}
-try { bootSettingsPage = ipcRenderer.sendSync('windows/settings-init') } catch {}
-try { bootClockPrefs = ipcRenderer.sendSync('clock/prefs-init') } catch {}
-try { bootTopbarLayout = ipcRenderer.sendSync('topbar/layout-init') } catch {}
+if (needsWallpaperBoot) {
+  try { bootWallpaper = ipcRenderer.sendSync('windows/wallpaper-init') } catch {}
+}
+if (needsTopbarBoot) {
+  try { bootBluetooth = ipcRenderer.sendSync('system/bluetooth-init') } catch {}
+  try { bootWifi = ipcRenderer.sendSync('network/wifi-init') } catch {}
+}
+if (needsTopbarBoot || needsSettingsBoot) {
+  try { bootSettingsIcon = ipcRenderer.sendSync('windows/settings-icon') } catch {}
+  try { bootClockPrefs = ipcRenderer.sendSync('clock/prefs-init') } catch {}
+  try { bootTopbarLayout = ipcRenderer.sendSync('topbar/layout-init') } catch {}
+}
+if (needsSettingsBoot) {
+  try { bootSettingsPage = ipcRenderer.sendSync('windows/settings-init') } catch {}
+}
 try { bootTheme = ipcRenderer.sendSync('theme/init') || bootTheme } catch {}
 
-ipcRenderer.on('windows/wallpaper-changed', (_, data) => { bootWallpaper = data })
-ipcRenderer.on('system/bluetooth-changed', (_, data) => { bootBluetooth = data })
-ipcRenderer.on('network/wifi-radio-changed', (_, radio) => {
-  if (bootWifi) bootWifi.radio = radio
-  else bootWifi = { status: null, radio }
-})
-ipcRenderer.on('network/wifi-signal-changed', (_, status) => {
-  if (bootWifi) bootWifi.status = status
-  else bootWifi = { status, radio: true }
-})
+if (needsWallpaperBoot) {
+  ipcRenderer.on('windows/wallpaper-changed', (_, data) => { bootWallpaper = data })
+}
+if (needsTopbarBoot) {
+  ipcRenderer.on('system/bluetooth-changed', (_, data) => { bootBluetooth = data })
+  ipcRenderer.on('network/wifi-radio-changed', (_, radio) => {
+    if (bootWifi) bootWifi.radio = radio
+    else bootWifi = { status: null, radio }
+  })
+  ipcRenderer.on('network/wifi-signal-changed', (_, status) => {
+    if (bootWifi) bootWifi.status = status
+    else bootWifi = { status, radio: true }
+  })
+}
 
 contextBridge.exposeInMainWorld('alpineBoot', {
   wallpaper: () => bootWallpaper,
@@ -341,7 +366,9 @@ contextBridge.exposeInMainWorld('launcher', {
     return () => ipcRenderer.removeListener('launcher/hotkey-changed', handler)
   },
   onShow: (callback) => {
-    ipcRenderer.on('launcher/show', (_, data) => callback(data))
+    const handler = (_, data) => callback(data)
+    ipcRenderer.on('launcher/show', handler)
+    return () => ipcRenderer.removeListener('launcher/show', handler)
   },
   onStartClose: (callback) => {
     const handler = () => callback()
@@ -382,16 +409,6 @@ contextBridge.exposeInMainWorld('launcher', {
     return () => ipcRenderer.removeListener('launcher/max-results-changed', handler)
   },
 })
-
-function pageMode() {
-  try {
-    return new URLSearchParams(window.location.search).get('mode')
-  } catch {
-    return null
-  }
-}
-
-const currentPageMode = pageMode()
 
 if (currentPageMode === 'settings') {
   contextBridge.exposeInMainWorld('setup', {
@@ -750,7 +767,9 @@ contextBridge.exposeInMainWorld('shell', {
     openLocation: (target) => ipcRenderer.invoke('apps/open-location', target),
     installed: () => ipcRenderer.invoke('apps/installed-list'),
     onInstalledChanged: (callback) => {
-      ipcRenderer.on('apps/installed-changed', (_, data) => callback(data))
+      const handler = (_, data) => callback(data)
+      ipcRenderer.on('apps/installed-changed', handler)
+      return () => ipcRenderer.removeListener('apps/installed-changed', handler)
     },
     uninstall: (id) => ipcRenderer.invoke('apps/installed-uninstall', { id }),
     openApp: (id) => ipcRenderer.invoke('apps/installed-open', { id }),

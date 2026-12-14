@@ -2305,7 +2305,7 @@ declare global {
       setHotkey: (hotkey: string) => Promise<HotkeyBindResult>
       defaultHotkey: () => Promise<string>
       onHotkeyChanged: (callback: (hotkey: string) => void) => () => void
-      onShow: (callback: (data: { displayId: number; mode?: string }) => void) => void
+      onShow: (callback: (data: { displayId: number; mode?: string }) => void) => () => void
       onStartClose: (callback: () => void) => () => void
       onHide: (callback: () => void) => () => void
       scores: () => Promise<LauncherMemory>
@@ -2453,7 +2453,7 @@ declare global {
         endTask: (pids: number[]) => Promise<{ ok: boolean }>
         openLocation: (target: string) => Promise<{ ok: boolean }>
         installed: () => Promise<InstalledApp[]>
-        onInstalledChanged: (callback: (data: InstalledApp[]) => void) => void
+        onInstalledChanged: (callback: (data: InstalledApp[]) => void) => () => void
         uninstall: (id: string) => Promise<{ ok: boolean; error?: string }>
         openApp: (id: string) => Promise<{ ok: boolean }>
         openAppLocation: (id: string) => Promise<{ ok: boolean }>

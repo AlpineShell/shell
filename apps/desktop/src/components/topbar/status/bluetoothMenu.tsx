@@ -132,7 +132,10 @@ export default function BluetoothMenu({ onBack, darkText }: BluetoothMenuProps) 
                     <span className="text-sm">{notice}</span>
                 </div>
             ) : (
-                <div className={`flex flex-col gap-0.5 overflow-y-auto min-h-0 max-h-[50vh] snap-y snap-proximity cc-scroll ${darkText ? "cc-scroll-light" : ""}`}>
+                <div
+                    className={`flex flex-col gap-0.5 overflow-y-auto min-h-0 snap-y snap-proximity cc-scroll ${darkText ? "cc-scroll-light" : ""}`}
+                    style={{ maxHeight: `${Math.round(window.screen.height * 0.5)}px` }}
+                >
                     {state.devices.map((device) => (
                         <DeviceRow
                             key={device.id}

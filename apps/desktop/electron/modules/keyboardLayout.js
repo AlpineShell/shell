@@ -251,26 +251,63 @@ function watchForExternalChanges() {
   })
 }
 
+let watchingExternalChanges = false
+
+function ensureWatchingExternalChanges() {
+  if (watchingExternalChanges) return
+  watchingExternalChanges = true
+  watchForExternalChanges()
+}
+
 module.exports = {
   handlers: {
-    'keyboard/layouts-available': () => readLayoutCatalogue(),
-    'keyboard/languages-available': () => readLanguageCatalogue(),
-    'keyboard/languages-get': () => refreshState().then((state) => state.languages),
-    'keyboard/language-add': (_event, { tag } = {}) => addLanguage(tag),
-    'keyboard/language-remove': (_event, { tag } = {}) => removeLanguage(tag),
-    'keyboard/layout-add': (_event, { tag, layoutId } = {}) => addLayout(tag, layoutId),
-    'keyboard/layout-remove': (_event, { tag, tip } = {}) => removeLayout(tag, tip),
-    'keyboard/layouts-reorder': (_event, { tag, tips } = {}) => reorderLayouts(tag, tips),
-    'keyboard/default-input-method-get': () => readDefaultInputMethod(),
-    'keyboard/default-input-method-set': (_event, tip) => setDefaultInputMethod(tip),
+    'keyboard/layouts-available': () => {
+      ensureWatchingExternalChanges()
+      return readLayoutCatalogue()
+    },
+    'keyboard/languages-available': () => {
+      ensureWatchingExternalChanges()
+      return readLanguageCatalogue()
+    },
+    'keyboard/languages-get': () => {
+      ensureWatchingExternalChanges()
+      return refreshState().then((state) => {
+        lastPublishedState = JSON.stringify(state)
+        return state.languages
+      })
+    },
+    'keyboard/language-add': (_event, { tag } = {}) => {
+      ensureWatchingExternalChanges()
+      return addLanguage(tag)
+    },
+    'keyboard/language-remove': (_event, { tag } = {}) => {
+      ensureWatchingExternalChanges()
+      return removeLanguage(tag)
+    },
+    'keyboard/layout-add': (_event, { tag, layoutId } = {}) => {
+      ensureWatchingExternalChanges()
+      return addLayout(tag, layoutId)
+    },
+    'keyboard/layout-remove': (_event, { tag, tip } = {}) => {
+      ensureWatchingExternalChanges()
+      return removeLayout(tag, tip)
+    },
+    'keyboard/layouts-reorder': (_event, { tag, tips } = {}) => {
+      ensureWatchingExternalChanges()
+      return reorderLayouts(tag, tips)
+    },
+    'keyboard/default-input-method-get': () => {
+      ensureWatchingExternalChanges()
+      return readDefaultInputMethod()
+    },
+    'keyboard/default-input-method-set': (_event, tip) => {
+      ensureWatchingExternalChanges()
+      return setDefaultInputMethod(tip)
+    },
     'keyboard/activate-now': (_event, tip) => activateNow(tip),
   },
 
   start(publish) {
     broadcast = publish
-    refreshState()
-      .then((state) => { lastPublishedState = JSON.stringify(state) })
-      .catch((e) => console.error('[keyboardLayout] initial read failed:', e?.message ?? e))
-    watchForExternalChanges()
   },
 }

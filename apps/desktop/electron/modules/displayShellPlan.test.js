@@ -96,6 +96,14 @@ describe('misplacedShells', () => {
     const pushedDown = placedOn(left, { topBar: { ...left.bounds, y: left.bounds.y + 24 } })
     expect(misplacedShells([pushedDown])).toEqual([left.id])
   })
+
+  it('accepts a passive Ridge at its compact resting height (including OS minimum track height) and flags a full-screen passive Ridge', () => {
+    const compact = placedOn(left, { topBar: { ...left.bounds, height: 28 }, passiveHeight: 28 })
+    const clamped = placedOn(left, { topBar: { ...left.bounds, height: 71 }, passiveHeight: 28 })
+    const stretched = placedOn(left, { topBar: { ...left.bounds, height: left.bounds.height }, passiveHeight: 28 })
+    expect(misplacedShells([compact, clamped])).toEqual([])
+    expect(misplacedShells([stretched])).toEqual([left.id])
+  })
 })
 
 describe('planSnapBack', () => {

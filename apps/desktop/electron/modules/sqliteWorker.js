@@ -3,10 +3,13 @@ const winsqlite = require('./winsqlite')
 
 const WORKER_ENTRY = path.join(__dirname, 'sqliteWorkerEntry.js')
 const REQUEST_TIMEOUT_MS = 20000
+const IDLE_DISPOSE_MS = 30000
 const RETRY_DELAY_MS = 300000
 const MAX_CONSECUTIVE_EXITS = 3
 
 let worker = null
+let idleTimer = null
+let activeSessions = 0
 let quitHookInstalled = false
 let consecutiveExits = 0
 let disabledUntilMs = 0
@@ -21,7 +24,24 @@ function rejectPending(reason) {
   pending.clear()
 }
 
+function clearIdleTimer() {
+  if (!idleTimer) return
+  clearTimeout(idleTimer)
+  idleTimer = null
+}
+
+function scheduleIdleDispose() {
+  clearIdleTimer()
+  if (!worker || pending.size > 0 || activeSessions > 0) return
+  idleTimer = setTimeout(() => {
+    idleTimer = null
+    if (worker && pending.size === 0 && activeSessions === 0) dropWorker('idle')
+  }, IDLE_DISPOSE_MS)
+  idleTimer.unref?.()
+}
+
 function dropWorker(reason) {
+  clearIdleTimer()
   const dead = worker
   worker = null
   rejectPending(reason)
@@ -57,6 +77,7 @@ function handleMessage(message) {
   } else {
     entry.reject(new Error(message.reason || 'sqlite worker request failed'))
   }
+  scheduleIdleDispose()
 }
 
 function ensureWorker() {
@@ -96,6 +117,7 @@ function ensureWorker() {
 }
 
 function request(proc, payload) {
+  clearIdleTimer()
   return new Promise((resolve, reject) => {
     const id = nextRequestId++
     const timer = setTimeout(() => {
@@ -129,12 +151,19 @@ function localQuery(session) {
 }
 
 async function runOnWorkerSnapshot(proc, dbPath, run) {
-  const opened = await request(proc, { op: 'open', dbPath })
-  if (typeof opened.sessionId !== 'number') throw new Error('sqlite worker opened no snapshot')
+  activeSessions += 1
+  clearIdleTimer()
   try {
-    return await run(workerQuery(proc, opened.sessionId))
+    const opened = await request(proc, { op: 'open', dbPath })
+    if (typeof opened.sessionId !== 'number') throw new Error('sqlite worker opened no snapshot')
+    try {
+      return await run(workerQuery(proc, opened.sessionId))
+    } finally {
+      request(proc, { op: 'close', sessionId: opened.sessionId }).catch(() => {})
+    }
   } finally {
-    request(proc, { op: 'close', sessionId: opened.sessionId }).catch(() => {})
+    activeSessions = Math.max(0, activeSessions - 1)
+    scheduleIdleDispose()
   }
 }
 

@@ -1,12 +1,15 @@
 const { app, screen } = require('electron')
 const windowEnum = require('./windowEnum')
+const winEvents = require('./winEvents')
+const { EVENT_OBJECT_SHOW } = require('./winEventDispatch')
 const batterySaver = require('./batterySaver')
 const { isExposedOwnWindow } = require('./exposedOwnWindows')
 const { displayCoverage, sameCoverage } = require('./windowCoverageGeometry')
 const { createSweepMemo } = require('./windowSweepMemo')
 
-const POLL_INTERVAL_MS = 300
-const BATTERY_SAVER_POLL_INTERVAL_MS = 1000
+const POLL_INTERVAL_MS = 2500
+const BATTERY_SAVER_POLL_INTERVAL_MS = 5000
+const EVENT_DEBOUNCE_MS = 80
 const DISPLAY_CHANGE_EVENTS = ['display-added', 'display-removed', 'display-metrics-changed']
 
 const coverageByDisplay = new Map()
@@ -16,6 +19,8 @@ const coveringWindowProbe = { ...windowEnum.windowProbe, className: classNames.v
 let exposedOwnWindowsProvider = null
 let broadcastToTopbarsRef = null
 let stopPolling = null
+let unsubscribeWinEvents = null
+let debounceTimer = null
 let cachedDisplayAreas = null
 let watchingDisplays = false
 
@@ -95,8 +100,25 @@ function stopWatchingDisplays() {
   forgetDisplayAreas()
 }
 
+function scheduleCoverageCheck() {
+  if (debounceTimer) return
+  debounceTimer = setTimeout(() => {
+    debounceTimer = null
+    publishCoverage()
+  }, EVENT_DEBOUNCE_MS)
+  debounceTimer.unref?.()
+}
+
 function stop() {
   stopWatchingDisplays()
+  if (debounceTimer) {
+    clearTimeout(debounceTimer)
+    debounceTimer = null
+  }
+  if (unsubscribeWinEvents) {
+    unsubscribeWinEvents()
+    unsubscribeWinEvents = null
+  }
   if (!stopPolling) return
   stopPolling()
   stopPolling = null
@@ -114,6 +136,11 @@ module.exports = {
   },
   start(_broadcast, broadcastToTopbars) {
     broadcastToTopbarsRef = broadcastToTopbars
+    unsubscribeWinEvents = winEvents.subscribe(
+      'windowCoverage',
+      [...winEvents.SYSTEM_WINDOW_EVENTS, EVENT_OBJECT_SHOW],
+      scheduleCoverageCheck,
+    )
     stopPolling = batterySaver.startAdaptivePolling(publishCoverage, POLL_INTERVAL_MS, BATTERY_SAVER_POLL_INTERVAL_MS)
     app.on('will-quit', stop)
   },

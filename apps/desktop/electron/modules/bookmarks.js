@@ -168,8 +168,5 @@ module.exports = {
   },
   start(b) {
     broadcast = b
-    setTimeout(() => {
-      if (launcherPrefs.getShowBookmarks()) ensureLoaded()
-    }, WARM_DELAY_MS)
   },
 }

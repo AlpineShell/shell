@@ -92,6 +92,7 @@ protocol.registerSchemesAsPrivileged(PRIVILEGED_SCHEMES)
 const ipc = require('./ipc')
 ipc.setFailureRecorder((kind, { label, error }) => crashLog.record(kind, { label, error: describeError(error) }))
 const wallpaper = require('./modules/wallpaper')
+const desktopWallpaper = require('./modules/desktopWallpaper')
 const { startWallpaperScaling } = require('./modules/wallpaperScaling')
 const network = require('./modules/network')
 const bluetooth = require('./modules/bluetooth')
@@ -111,6 +112,7 @@ const systemInfo = require('./modules/systemInfo')
 const launcher = require('./modules/launcher')
 const winFocus = require('./modules/winFocus')
 const appCatalog = require('./modules/appCatalog')
+const appIcons = require('./modules/appIcons')
 const appLaunch = require('./modules/appLaunch')
 const frecency = require('./modules/frecency')
 const runCommand = require('./modules/runCommand')
@@ -332,6 +334,7 @@ function letClicksThroughDeadTopBar(win) {
 }
 
 const TOP_BAR_HEIGHT = 24
+const TOP_BAR_PASSIVE_HEIGHT = 28
 const RAISED_REGION_PAD = 60
 
 const CURSOR_POLL_FAST_MS = 50
@@ -343,6 +346,7 @@ const MENU_CLOSE_GRACE_MS = 300
 const DISPLAY_SETTLE_PASSES_MS = [300, 1500, 4000]
 
 const shells = new Map()
+let desktopWallpaperController = null
 
 let cursorTracker = null
 
@@ -478,10 +482,15 @@ function placeDesktopWindow(shell) {
   if (shell.desktop.isDestroyed()) return
   if (shell.desktopHosted) {
     shellWindow.placeHostedDesktopWindow(desktopWindowHandle(shell.desktop), desktopScreenCenter(shell.display))
+    if (shell.desktop.isNativeWallpaper) {
+      shell.desktop.syncPhysicalSize(shell.display)
+      desktopWallpaperController?.repaint()
+    }
     return
   }
   const { x, y, width, height } = shell.display.bounds
   placeWindow(shell.desktop, { x, y, width, height })
+  if (shell.desktop.isNativeWallpaper) desktopWallpaperController?.repaint()
 }
 
 function keepLiveWallpapersAboveDesktopWindows() {
@@ -507,6 +516,9 @@ function fitShellWindowToScreens() {
 }
 
 function createDesktopWindow(display) {
+  const nativeDesktop = desktopWallpaper.createNativeDesktopWindow(display)
+  if (nativeDesktop) return nativeDesktop
+
   const { x, y, width, height } = display.bounds
 
   const win = new BrowserWindow({
@@ -525,7 +537,6 @@ function createDesktopWindow(display) {
       nodeIntegration: false,
       contextIsolation: true,
       devTools: isDev,
-      backgroundThrottling: false,
     },
   })
 
@@ -536,9 +547,16 @@ function createDesktopWindow(display) {
 }
 
 function reloadDesktopWallpapers() {
+  let repaintedNative = false
   for (const shell of shells.values()) {
-    if (!shell.desktop.isDestroyed()) shell.desktop.webContents.reload()
+    if (shell.desktop.isDestroyed()) continue
+    if (shell.desktop.isNativeWallpaper) {
+      repaintedNative = true
+    } else {
+      shell.desktop.webContents.reload()
+    }
   }
+  if (repaintedNative) desktopWallpaperController?.repaint()
 }
 
 function shellForTopBar(win) {
@@ -559,7 +577,7 @@ function forceShellBounds(shell) {
   if (isTopBarRaised(shell)) {
     shell.topBar.keepRaisedOnOwnDisplay()
   } else {
-    shell.topBar.restoreFullBounds()
+    shell.topBar.restorePassiveBounds()
     sinkTopBar(shell)
   }
   shell.topBar.refreshBarBounds()
@@ -578,7 +596,8 @@ function createTopBarWindow(display) {
 
   const win = new BrowserWindow({
     x, y, width,
-    height: display.bounds.height,
+    height: TOP_BAR_PASSIVE_HEIGHT,
+    minHeight: 1,
     frame: false,
     resizable: false,
     movable: false,
@@ -608,6 +627,7 @@ function createTopBarWindow(display) {
     menuFocusable: false,
     menuFocusReturnTarget: 0,
     passiveRestore: null,
+    raisedBoundsSet: false,
   }
   win.topBarState = state
 
@@ -652,7 +672,8 @@ function createTopBarWindow(display) {
   win.setRaisedBounds = (bottom) => {
     if (win.isDestroyed()) return
     const db = ownDisplayBounds()
-    const height = Math.min(db.height, Math.max(TOP_BAR_HEIGHT, Math.ceil(bottom) + RAISED_REGION_PAD))
+    const height = Math.min(db.height, Math.max(TOP_BAR_PASSIVE_HEIGHT, Math.ceil(bottom) + RAISED_REGION_PAD))
+    state.raisedBoundsSet = true
     placeWindow(win, { x: db.x, y: db.y, width: db.width, height })
   }
 
@@ -662,16 +683,29 @@ function createTopBarWindow(display) {
     placeWindow(win, { x: db.x, y: db.y, width: db.width, height: db.height })
   }
 
+  win.restorePassiveBounds = () => {
+    if (win.isDestroyed()) return
+    const db = ownDisplayBounds()
+    state.raisedBoundsSet = false
+    placeWindow(win, { x: db.x, y: db.y, width: db.width, height: Math.min(db.height, TOP_BAR_PASSIVE_HEIGHT) })
+  }
+
+  win.ensureRaisedBounds = () => {
+    if (win.isDestroyed() || state.raisedBoundsSet) return
+    state.raisedBoundsSet = true
+    win.restoreFullBounds()
+  }
+
   win.keepRaisedOnOwnDisplay = () => {
     if (win.isDestroyed()) return
     const db = ownDisplayBounds()
-    const height = Math.min(db.height, Math.max(TOP_BAR_HEIGHT, win.getBounds().height))
+    const height = Math.min(db.height, Math.max(TOP_BAR_PASSIVE_HEIGHT, win.getBounds().height))
     placeWindow(win, { x: db.x, y: db.y, width: db.width, height })
   }
 
   const sinkToPassiveState = () => {
     win.setAlwaysOnTop(false)
-    win.restoreFullBounds()
+    win.restorePassiveBounds()
     sinkTopBar(shellForTopBar(win))
   }
 
@@ -696,7 +730,7 @@ function createTopBarWindow(display) {
     win.watchInputWhileRegionArmed(false)
     win.setAlwaysOnTop(false)
     if (win.isFocusable()) win.setFocusable(false)
-    win.restoreFullBounds()
+    win.restorePassiveBounds()
     sinkTopBar(shellForTopBar(win))
     state.ignoring = true
     win.setIgnoreMouseEvents(true)
@@ -844,6 +878,7 @@ function createShellForDisplay(display) {
   }
   hostDesktopInShellWindow(shell)
   sinkTopBar(shell)
+  if (desktop.isNativeWallpaper) desktopWallpaperController?.repaint()
   return { desktop, topBar }
 }
 
@@ -899,6 +934,7 @@ function shellPlacement(shell) {
     display: shell.display.bounds,
     topBar: shell.topBar.isDestroyed() ? null : shell.topBar.getBounds(),
     raised: isTopBarRaised(shell),
+    passiveHeight: Math.min(shell.display.bounds.height, TOP_BAR_PASSIVE_HEIGHT),
     desktop: shell.desktopHosted || shell.desktop.isDestroyed() ? null : shell.desktop.getBounds(),
   }
 }
@@ -944,23 +980,16 @@ function createScreenshotWindow() {
     transparent: true,
     thickFrame: false,
     show: false,
-    paintWhenInitiallyHidden: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       nodeIntegration: false,
       contextIsolation: true,
       devTools: isDev,
-      backgroundThrottling: false,
     },
   })
 
   win.setAlwaysOnTop(true, 'screen-saver')
   loadAppURL(win, getURL('screenshot'))
-
-  win.webContents.once('did-finish-load', () => {
-    const { width, height } = screen.getPrimaryDisplay().bounds
-    win.setBounds({ x: -10000, y: -10000, width, height })
-  })
 
   return win
 }
@@ -1360,6 +1389,11 @@ async function startApp() {
 
   const wallpaperExts = new Set(['.jpg', '.jpeg', '.png', '.bmp', '.webp'])
   const wallpaperScaler = startWallpaperScaling({ onServedCopyOutgrown: reloadDesktopWallpapers })
+  desktopWallpaperController = desktopWallpaper.createDesktopWallpaperController({
+    getShells: () => shells,
+    resolveSourcePath: (filePath) => wallpaperScaler.servedFileFor(filePath),
+  })
+  wallpaper.onWallpaperPathChange((filePath) => desktopWallpaperController.update(filePath))
   protocol.handle('alpine-wallpaper', async (request) => {
     const url = new URL(request.url)
     const filePath = url.searchParams.get('p')
@@ -1570,7 +1604,7 @@ function signalShellReadyForUpdate() {
     return
   }
 
-  let desktopLoaded = !primaryShell.desktop.webContents.isLoading()
+  let desktopLoaded = primaryShell.desktop.isNativeWallpaper || !primaryShell.desktop.webContents.isLoading()
   const writeMarkerWhenSettled = () => {
     if (desktopLoaded && areAllTopBarsSettled()) writeMarker()
   }
@@ -1685,7 +1719,6 @@ function startShellMode(claimedTakeover = null) {
 
   if (screenshot) {
     screenshot.setOverlayWindowFactory(createScreenshotWindow)
-    screenshot.prewarmOverlay()
     launcher.setScreenshotStarter(() => setTimeout(() => screenshot.showOverlay(), SCREENSHOT_AFTER_LAUNCHER_MS))
   }
 
@@ -1697,6 +1730,8 @@ function startShellMode(claimedTakeover = null) {
   for (const display of screen.getAllDisplays()) {
     createShellForDisplay(display)
   }
+
+  wallpaper.resolveWallpaperPath().then((filePath) => desktopWallpaperController?.update(filePath)).catch(() => {})
 
   startCursorTracking()
 

@@ -188,7 +188,7 @@ export default function PopupMenu({ trigger, children, onOpen, triggerBackground
         const triggerRect = wrapperRef.current?.getBoundingClientRect();
         armMenuRegion({
             top: triggerRect ? triggerRect.bottom : BAR_BOTTOM,
-            bottom: window.innerHeight,
+            bottom: window.screen.height,
             left: 0,
             right: window.innerWidth,
         });

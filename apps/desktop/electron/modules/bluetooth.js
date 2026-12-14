@@ -10,7 +10,7 @@ const operations = require('../bluetoothOperations')
 const batterySaver = require('./batterySaver')
 const { answerSync } = require('../ipc')
 
-const POLL_INTERVAL_MS = 1000
+const POLL_INTERVAL_MS = 3000
 const BATTERY_SAVER_POLL_INTERVAL_MS = 5000
 const READ_WATCHDOG_MS = 2000
 const SLOW_READ_MS = 50

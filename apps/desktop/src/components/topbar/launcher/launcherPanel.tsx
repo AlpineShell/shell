@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom"
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { Loader2 } from "lucide-react"
 import { useDarkText } from "../../themeContext"
 import { useSurfaceSuperseded } from "../../../hooks/useSurfaceSuperseded"
@@ -17,10 +17,11 @@ import { SearchBar } from "./searchBar"
 import { ResultList } from "./resultList"
 import { ActionsMenu } from "./actionsMenu"
 import { LauncherFooter } from "./launcherFooter"
-import { SettingView } from "./views/settingView"
-import { WallpaperView } from "./views/wallpaperView"
-import { EmojiView } from "./views/emojiView"
-import { ClipboardView } from "./views/clipboardView"
+
+const SettingView = lazy(() => import("./views/settingView").then((m) => ({ default: m.SettingView })))
+const WallpaperView = lazy(() => import("./views/wallpaperView").then((m) => ({ default: m.WallpaperView })))
+const EmojiView = lazy(() => import("./views/emojiView").then((m) => ({ default: m.EmojiView })))
+const ClipboardView = lazy(() => import("./views/clipboardView").then((m) => ({ default: m.ClipboardView })))
 
 const BAR_BOTTOM = 24
 const DEFAULT_WIDTH = 720
@@ -102,8 +103,7 @@ export default function LauncherPanel({ mode }: { mode?: string }) {
   const [focusRequest, setFocusRequest] = useState(0)
 
   useEffect(() => {
-    const frame = requestAnimationFrame(() => inputRef.current?.focus())
-    return () => cancelAnimationFrame(frame)
+    inputRef.current?.focus()
   }, [focusRequest])
 
   useEffect(() => window.launcher.onStartClose(() => setClosing(true)), [])
@@ -372,7 +372,7 @@ export default function LauncherPanel({ mode }: { mode?: string }) {
             onKeyDown={handleKey}
           />
           {content && <div className={`h-px w-full ${colors.divider}`} />}
-          {content}
+          <Suspense fallback={null}>{content}</Suspense>
         </div>
       </div>
       {view.kind === "clipboard" && (

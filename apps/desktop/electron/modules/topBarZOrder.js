@@ -161,6 +161,9 @@ function raiseTopBar(topBarWin, releaseInputMethodWindow = releaseImeOwnership) 
   if (typeof topBarWin.cancelPendingPassiveRestore === 'function') {
     topBarWin.cancelPendingPassiveRestore()
   }
+  if (typeof topBarWin.ensureRaisedBounds === 'function') {
+    topBarWin.ensureRaisedBounds()
+  }
   topBarWin.setAlwaysOnTop(true, 'screen-saver')
   if (topBarWin.isAlwaysOnTop()) return
   releaseInputMethodWindow(topBarWin)

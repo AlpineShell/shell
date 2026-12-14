@@ -116,7 +116,10 @@ export default function WifiMenu({ state, onToggleRadio, onBack, darkText }: Wif
                     <span>No networks found</span>
                 </div>
             ) : (
-                <div className={`flex flex-col gap-0.5 overflow-y-auto min-h-0 max-h-[50vh] snap-y snap-proximity cc-scroll ${darkText ? "cc-scroll-light" : ""}`}>
+                <div
+                    className={`flex flex-col gap-0.5 overflow-y-auto min-h-0 snap-y snap-proximity cc-scroll ${darkText ? "cc-scroll-light" : ""}`}
+                    style={{ maxHeight: `${Math.round(window.screen.height * 0.5)}px` }}
+                >
                     {networks.map((network) => (
                         <div key={network.ssid} className="shrink-0">
                             <div

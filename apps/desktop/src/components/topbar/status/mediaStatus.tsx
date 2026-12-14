@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { Suspense, lazy, useCallback } from "react";
 import { useAudioPeak } from "../../../hooks/useAudioPeak";
 import { useMediaSession } from "../../../hooks/useMediaSession";
 import { useMediaTimeline } from "../../../hooks/useMediaTimeline";
@@ -7,13 +7,28 @@ import { useVolumeFeedback } from "../../../hooks/useVolumeFeedback";
 import { useDarkText } from "../../themeContext";
 import PopupMenu from "../shared/popupMenu";
 import MediaFace from "../faces/mediaFace";
-import MediaMenu from "./mediaMenu";
 import VolumeStatus from "./volumeStatus";
+
+const MediaMenu = lazy(() => import("./mediaMenu"));
+
+interface MediaMenuContainerProps {
+    media: ReturnType<typeof useMediaSession>;
+    onSeek: (positionMs: number) => Promise<boolean>;
+    darkText: boolean;
+}
+
+function MediaMenuContainer({ media, onSeek, darkText }: MediaMenuContainerProps) {
+    const timeline = useMediaTimeline();
+    return (
+        <Suspense fallback={null}>
+            <MediaMenu media={media} timeline={timeline} onSeek={onSeek} darkText={darkText} />
+        </Suspense>
+    );
+}
 
 export default function MediaStatus() {
     const darkText = useDarkText();
     const media = useMediaSession();
-    const timeline = useMediaTimeline();
     const seek = useCallback((positionMs: number) => window.shell.media.seek(positionMs).then((result) => result.success), []);
     const showVisualizer = useMediaVisualizer();
     const showAppIcon = !showVisualizer && !!media.appIcon;
@@ -28,7 +43,7 @@ export default function MediaStatus() {
             onOpen={() => window.shell.media.session().then(media.update)}
             trigger={<MediaFace title={media.title} appIcon={showAppIcon ? media.appIcon : null} peak={peak} darkText={darkText} volume={volume} />}
         >
-            <MediaMenu media={media} timeline={timeline} onSeek={seek} darkText={darkText} />
+            <MediaMenuContainer media={media} onSeek={seek} darkText={darkText} />
         </PopupMenu>
     );
 }

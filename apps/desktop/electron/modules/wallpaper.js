@@ -11,6 +11,7 @@ const WALLPAPER_REGISTRY_VALUE = 'Wallpaper'
 const WALLPAPER_CHANGE_CHECK_MS = 1000
 
 const THUMBNAIL_WIDTH = 400
+const MAX_THUMBNAIL_CACHE = 48
 const thumbnailCache = new Map()
 
 function generateThumbnail(filePath) {
@@ -27,6 +28,9 @@ function generateThumbnail(filePath) {
     const targetWidth = Math.min(THUMBNAIL_WIDTH, size.width)
     const resized = img.resize({ width: targetWidth, quality: 'good' })
     const dataUrl = `data:image/jpeg;base64,${resized.toJPEG(75).toString('base64')}`
+    if (thumbnailCache.size >= MAX_THUMBNAIL_CACHE) {
+      thumbnailCache.delete(thumbnailCache.keys().next().value)
+    }
     thumbnailCache.set(cacheKey, dataUrl)
     return dataUrl
   } catch (e) {
@@ -297,6 +301,7 @@ module.exports = {
         if (currentPath === lastPath) return
         lastPath = currentPath
         broadcast('windows/wallpaper-changed', encode(currentPath))
+        notifyWallpaperPathChange(currentPath)
       },
     })
     app.on('will-quit', desktopWallpaperWatch.stop)

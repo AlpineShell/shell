@@ -28,6 +28,7 @@ mod touchpad_frames;
 mod touchpad_layout;
 mod touchpad_watcher;
 mod uia_tabs;
+mod wallpaper_window;
 mod winrt_async;
 mod wmi_brightness;
 mod wmi_connection;
@@ -35,7 +36,7 @@ mod wmi_variant;
 
 use std::time::Duration;
 
-use napi::bindgen_prelude::{Either, Function, Null, Object, ToNapiValue};
+use napi::bindgen_prelude::{Buffer, Either, Function, Null, Object, ToNapiValue};
 use napi::Env;
 use napi_derive::napi;
 
@@ -367,4 +368,29 @@ pub fn brightness_watch(listener: BrightnessListener) -> napi::Result<()> {
 )]
 pub fn touchpad_watch(swipe_finger_count: u32, listener: TouchpadListener) -> napi::Result<()> {
     touchpad_watcher::start_watching(swipe_finger_count, listener).map_err(napi::Error::from_reason)
+}
+
+#[napi]
+pub fn wallpaper_window_create(x: i32, y: i32, width: i32, height: i32) -> napi::Result<i64> {
+    wallpaper_window::create_window(x, y, width, height).map_err(napi::Error::from_reason)
+}
+
+#[napi]
+pub fn wallpaper_window_set_bounds(hwnd: i64, x: i32, y: i32, width: i32, height: i32) -> bool {
+    wallpaper_window::set_bounds(hwnd, x, y, width, height)
+}
+
+#[napi]
+pub fn wallpaper_window_set_bitmap(hwnd: i64, width: i32, height: i32, bgra: Buffer) -> napi::Result<bool> {
+    wallpaper_window::set_bitmap(hwnd, width, height, bgra.as_ref()).map_err(napi::Error::from_reason)
+}
+
+#[napi]
+pub fn wallpaper_window_clear_bitmap(hwnd: i64) -> bool {
+    wallpaper_window::clear_bitmap(hwnd)
+}
+
+#[napi]
+pub fn wallpaper_window_destroy(hwnd: i64) -> bool {
+    wallpaper_window::destroy_window(hwnd)
 }

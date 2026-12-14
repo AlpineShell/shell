@@ -1,11 +1,13 @@
+import { Suspense, lazy } from "react";
 import { useDarkText } from "../themeContext";
 import { useClockPrefs } from "../../hooks/useClockPrefs";
 import { useCalendar } from "../../hooks/useCalendar";
 import { useMinuteTick } from "../../hooks/useMinuteTick";
 import PopupMenu from "./shared/popupMenu";
-import CalendarFlyout from "./calendar/calendarFlyout";
 import ClockFace from "./faces/clockFace";
 import { resolveTimeFormat, formatClock, formatClockDate } from "./calendar/calendarLayout";
+
+const CalendarFlyout = lazy(() => import("./calendar/calendarFlyout"));
 
 export default function Clock() {
     const darkText = useDarkText();
@@ -17,5 +19,11 @@ export default function Clock() {
 
     if (!state.connected) return label;
 
-    return <PopupMenu trigger={label}><CalendarFlyout /></PopupMenu>;
+    return (
+        <PopupMenu trigger={label}>
+            <Suspense fallback={null}>
+                <CalendarFlyout />
+            </Suspense>
+        </PopupMenu>
+    );
 }

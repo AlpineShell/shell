@@ -1,29 +1,31 @@
 import { pluginIdFromSettingsRoute } from '../../plugins/pluginSettingsPages'
 import AboutPage from './aboutPage'
-import AppearancePage from './appearancePage'
-import AppsDefaultsPage from './appsDefaultsPage'
-import AppsHub from './appsHub'
-import AppsInstalledPage from './appsInstalledPage'
-import AppsRunningPage from './appsRunningPage'
-import AppsStartupPage from './appsStartupPage'
-import BatteryPage from './batteryPage'
-import BluetoothSettingsPage from './bluetoothSettingsPage'
-import ClipboardPage from './clipboardPage'
-import DisplaysPage from './displaysPage'
-import InputPage from './inputPage'
-import DateTimePage from './dateTimePage'
-import PluginSettingsPage from './pluginSettingsPage'
-import PluginsPage from './pluginsPage'
-import RidgePage from './ridgePage'
-import SearchPage from './searchPage'
-import SoundPage from './soundPage'
-import ShortcutsPage from './shortcutsPage'
-import SystemRevertPage from './systemRevertPage'
-import TilingPage from './tilingPage'
-import TrayIconsPage from './trayIconsPage'
-import UpdatesPage from './updatesPage'
-import WallpaperPage from './wallpaperPage'
-import WifiSettingsPage from './wifiSettingsPage'
+import {
+  AppearancePage,
+  AppsDefaultsPage,
+  AppsHub,
+  AppsInstalledPage,
+  AppsRunningPage,
+  AppsStartupPage,
+  BatteryPage,
+  BluetoothSettingsPage,
+  ClipboardPage,
+  DateTimePage,
+  DisplaysPage,
+  InputPage,
+  PluginSettingsPage,
+  PluginsPage,
+  RidgePage,
+  SearchPage,
+  ShortcutsPage,
+  SoundPage,
+  SystemRevertPage,
+  TilingPage,
+  TrayIconsPage,
+  UpdatesPage,
+  WallpaperPage,
+  WifiSettingsPage,
+} from './settingsLazyPages'
 
 export const SETTINGS_ROUTES: Record<string, SettingsRouteView> = {
   'home': (navigate) => <AboutPage onNavigate={navigate} />,
