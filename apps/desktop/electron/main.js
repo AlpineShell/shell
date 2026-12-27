@@ -114,6 +114,7 @@ const winFocus = require('./modules/winFocus')
 const appCatalog = require('./modules/appCatalog')
 const appIcons = require('./modules/appIcons')
 const appLaunch = require('./modules/appLaunch')
+const packagedAppLaunch = require('./modules/packagedAppLaunch')
 const frecency = require('./modules/frecency')
 const runCommand = require('./modules/runCommand')
 const launcherHotkey = require('./modules/launcherHotkey')
@@ -1446,6 +1447,7 @@ async function startApp() {
   theme.onThemeChange(repaintSettingsChrome)
 
   setup.setShellShutdown(gracefulShutdown)
+  packagedAppLaunch.setExplorerAppOpener(setup.openAppInExplorer)
   updater.setSwapHandler(performInstantUpdateSwap)
 
   launcherHotkey.setTriggerCallback(() => launcher.showFromHotkey())

@@ -157,6 +157,30 @@ describe('createAppActivator', () => {
     expect(dependencies.openAppsFolderItem).not.toHaveBeenCalled()
   })
 
+  it('reports a missing Explorer to the caller instead of trying the apps folder', async () => {
+    const native = fakeBackend('native')
+    const failure = new Error(`could not activate ${ARMOURY_CRATE}: 0x80040900`)
+    native.activatePackaged.mockRejectedValueOnce(failure)
+    const { activator, dependencies } = fakeActivator({ native })
+    const onExplorerMissing = vi.fn()
+    activator.activate(ARMOURY_CRATE, { onExplorerMissing })
+    await settle()
+    expect(dependencies.logFailure).toHaveBeenCalledWith(failure)
+    expect(onExplorerMissing).toHaveBeenCalledTimes(1)
+    expect(dependencies.openAppsFolderItem).not.toHaveBeenCalled()
+  })
+
+  it('still falls back to the apps folder for other failures when a caller listens', async () => {
+    const native = fakeBackend('native')
+    native.activatePackaged.mockRejectedValueOnce(new Error('0x80270254 not registered'))
+    const { activator, dependencies } = fakeActivator({ native })
+    const onExplorerMissing = vi.fn()
+    activator.activate(ARMOURY_CRATE, { onExplorerMissing })
+    await settle()
+    expect(onExplorerMissing).not.toHaveBeenCalled()
+    expect(dependencies.openAppsFolderItem).toHaveBeenCalledWith(ARMOURY_CRATE)
+  })
+
   it('activates an app elevated through the apps folder when asked', async () => {
     const { activator, dependencies } = fakeActivator()
     activator.activateElevated(ARMOURY_CRATE)

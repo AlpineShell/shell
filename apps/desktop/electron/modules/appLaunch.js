@@ -3,6 +3,7 @@ const { letLaunchedAppComeForward } = require('./winFocus')
 const appCatalog = require('./appCatalog')
 const appManager = require('./appManager')
 const appActivator = require('../appActivator')
+const packagedAppLaunch = require('./packagedAppLaunch')
 const { shellExecute, shellExecuteElevated } = require('../shellExecute')
 const pluginBackendHost = require('../pluginBackendHost')
 const notice = require('./shellNotice')
@@ -26,7 +27,7 @@ function launchItem(item) {
       }
     })
   } else if (item.appId) {
-    appActivator.activate(item.appId)
+    packagedAppLaunch.launch(item).catch((e) => console.error('[appLaunch] could not launch', item.appId, '-', e.message))
   }
   return { success: true }
 }

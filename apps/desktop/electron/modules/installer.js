@@ -299,12 +299,13 @@ function reportShellStillOnScreen() {
   return { success: false, error: SHELL_HANDOFF_HELPER_MISSING }
 }
 
-function revertShellTemporarily() {
+function revertShellTemporarily({ openAppId = null } = {}) {
   try {
     const helper = revertScript.buildTemporaryRevertScript({
       processImageName: getProcessImageName(),
       shellKeyPath: WINLOGON_KEY,
       shellExePath: getInstalledExePath(),
+      openAppId,
     })
     const scriptPath = writeRevertHelper('alpine_revert_temporary.ps1', helper.script)
 

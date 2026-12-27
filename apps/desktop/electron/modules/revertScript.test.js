@@ -231,6 +231,31 @@ describe('buildTemporaryRevertScript', () => {
   })
 })
 
+describe('buildTemporaryRevertScript for an app that needs Explorer', () => {
+  const APP_ID = 'B9ECED6F.ArmouryCrate_qmba6cd70vzyy!App'
+  const OPEN_APP = "Start-Process -FilePath explorer.exe -ArgumentList ('shell:AppsFolder\\' + $env:ALPINE_REVERT_OPEN_APP)"
+  const target = { processImageName: IMAGE, shellKeyPath: WINLOGON_KEY, shellExePath: ALPINE_EXE }
+  const { script, env } = buildTemporaryRevertScript({ ...target, openAppId: APP_ID })
+
+  it('opens the app last, once Explorer holds the desktop again', () => {
+    expect(script.indexOf(START_EXPLORER)).toBeGreaterThan(-1)
+    expect(script.indexOf('Set-ItemProperty')).toBeGreaterThan(script.indexOf(START_EXPLORER))
+    expect(script.indexOf('while (-not (Test-DesktopShell)')).toBeGreaterThan(script.indexOf('Set-ItemProperty'))
+    expect(script.indexOf(OPEN_APP)).toBeGreaterThan(script.indexOf('while (-not (Test-DesktopShell)'))
+  })
+
+  it('carries the app in the environment, never in the script', () => {
+    expect(env.ALPINE_REVERT_OPEN_APP).toBe(APP_ID)
+    expect(script).not.toContain(APP_ID)
+  })
+
+  it('opens nothing for a plain temporary revert', () => {
+    const plain = buildTemporaryRevertScript(target)
+    expect(plain.script).not.toContain('AppsFolder')
+    expect(plain.env).not.toHaveProperty('ALPINE_REVERT_OPEN_APP')
+  })
+})
+
 describe('buildPermanentRevertScript', () => {
   const { script } = buildPermanentRevertScript({ processImageName: IMAGE })
 

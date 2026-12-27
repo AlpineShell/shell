@@ -4,6 +4,7 @@ const MIN_PATH_COMPONENTS_BELOW_ROOT = 3
 const PROCESS_EXIT_SETTLE_SECONDS = 2
 const EXPLORER_START_SETTLE_SECONDS = 3
 const DIRECTORY_RETRY_SECONDS = 2
+const OPEN_APP_SHELL_WAIT_SECONDS = 15
 
 const IMAGE_VAR = 'ALPINE_REVERT_IMAGE'
 const PROCESS_ID_VAR = 'ALPINE_REVERT_PROCESS_ID'
@@ -11,6 +12,7 @@ const SHELL_KEY_VAR = 'ALPINE_REVERT_SHELL_KEY'
 const SHELL_EXE_VAR = 'ALPINE_REVERT_SHELL_EXE'
 const UNINSTALLER_VAR = 'ALPINE_REVERT_UNINSTALLER'
 const INSTALL_DIR_VAR = 'ALPINE_REVERT_INSTALL_DIR'
+const OPEN_APP_VAR = 'ALPINE_REVERT_OPEN_APP'
 
 function directoryVar(index) {
   return `ALPINE_REVERT_DIR_${index}`
@@ -108,17 +110,28 @@ function buildHandBackToExplorer() {
   ]
 }
 
-function buildTemporaryRevertScript({ processImageName, shellKeyPath, shellExePath }) {
+function buildOpenAppOnceExplorerIsBack() {
+  return [
+    ...buildDesktopShellProbe(),
+    ...buildWaitForDesktopShell(OPEN_APP_SHELL_WAIT_SECONDS),
+    buildDelaySeconds(EXPLORER_START_SETTLE_SECONDS),
+    `Start-Process -FilePath explorer.exe -ArgumentList ('shell:AppsFolder\\' + $env:${OPEN_APP_VAR})`,
+  ]
+}
+
+function buildTemporaryRevertScript({ processImageName, shellKeyPath, shellExePath, openAppId = null }) {
   return {
     script: buildScript([
       ...buildHandBackToExplorer(),
       buildDelaySeconds(EXPLORER_START_SETTLE_SECONDS),
       `Set-ItemProperty -LiteralPath ('Registry::' + $env:${SHELL_KEY_VAR}) -Name Shell -Value $env:${SHELL_EXE_VAR}`,
+      ...(openAppId ? buildOpenAppOnceExplorerIsBack() : []),
     ]),
     env: {
       [IMAGE_VAR]: processImageName,
       [SHELL_KEY_VAR]: shellKeyPath,
       [SHELL_EXE_VAR]: shellExePath,
+      ...(openAppId ? { [OPEN_APP_VAR]: openAppId } : {}),
     },
     skippedDirs: [],
   }

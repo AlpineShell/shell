@@ -2,6 +2,9 @@ const path = require('path')
 
 const HKEY_CURRENT_USER = 0x80000001
 const KEY_READ = 0x20019
+const RRF_RT_REG_SZ = 0x00000002
+const PACKAGE_ROOT_VALUE = 'PackageRootFolder'
+const MAX_PACKAGE_ROOT_CHARS = 32768
 const KEY_NOTIFY = 0x0010
 const REG_NOTIFY_CHANGE_NAME = 0x00000001
 const REG_NOTIFY_CHANGE_LAST_SET = 0x00000004
@@ -27,6 +30,7 @@ function loadBindings() {
     bindings = {
       openKey: advapi32.func('__stdcall', 'RegOpenKeyExW', 'long', ['uintptr_t', 'str16', 'uint32', 'uint32', 'void *']),
       enumKey: advapi32.func('__stdcall', 'RegEnumKeyExW', 'long', ['uintptr_t', 'uint32', 'void *', 'void *', 'void *', 'void *', 'void *', 'void *']),
+      getValue: advapi32.func('__stdcall', 'RegGetValueW', 'long', ['uintptr_t', 'str16', 'str16', 'uint32', 'void *', 'void *', 'void *']),
       notifyKey: advapi32.func('__stdcall', 'RegNotifyChangeKeyValue', 'long', ['uintptr_t', 'int', 'uint32', 'uintptr_t', 'int']),
       closeKey: advapi32.func('__stdcall', 'RegCloseKey', 'long', ['uintptr_t']),
       createEvent: kernel32.func('__stdcall', 'CreateEventW', 'uintptr_t', ['void *', 'int', 'int', 'void *']),
@@ -124,6 +128,18 @@ function packageFullNameForFamily(familyName) {
   return fullNameByFamily.get(String(familyName).toLowerCase()) || null
 }
 
+function packageRootForFamily(familyName) {
+  const fullName = packageFullNameForFamily(familyName)
+  const api = loadBindings()
+  if (!fullName || !api) return null
+  const folder = Buffer.alloc(MAX_PACKAGE_ROOT_CHARS * 2)
+  const size = Buffer.alloc(4)
+  size.writeUInt32LE(folder.length, 0)
+  const rc = api.getValue(HKEY_CURRENT_USER, `${PACKAGE_REPOSITORY_KEY}\\${fullName}`, PACKAGE_ROOT_VALUE, RRF_RT_REG_SZ, null, folder, size)
+  if (rc !== ERROR_SUCCESS) return null
+  return folder.toString('utf16le', 0, size.readUInt32LE(0)).replace(/\0+$/, '') || null
+}
+
 function closeWatchHandles(key, event) {
   const api = loadBindings()
   if (!api) return
@@ -214,4 +230,4 @@ function watchPackages(onPackagesChanged, onWatchLost) {
   return true
 }
 
-module.exports = { packageFullNameForFamily, familyNameOfPackage, watchPackages, releaseWatch }
+module.exports = { packageFullNameForFamily, packageRootForFamily, familyNameOfPackage, watchPackages, releaseWatch }
