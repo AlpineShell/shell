@@ -454,6 +454,10 @@ async function runRevert(action, { beforeAction = null, endsTestSession = false 
   }
 }
 
+function openAppInExplorer(appId) {
+  return runRevert(() => installer.revertShellTemporarily({ openAppId: appId }))
+}
+
 function restartShell() {
   const blockedReason = shellExclusivity.restartBlockedReason({
     packaged: electronApp().isPackaged,
@@ -592,6 +596,7 @@ module.exports = {
   beginTestSession,
   startTestSession,
   setShellShutdown,
+  openAppInExplorer,
 
   start(b) {
     broadcast = b

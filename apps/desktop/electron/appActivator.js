@@ -1,3 +1,5 @@
+const { isExplorerMissingError } = require('./explorerOnlyApps')
+
 const FILE_EXPLORER_AUMID = 'Microsoft.Windows.Explorer'
 const ELEVATION_REQUIRED_CODE = '0x800702e4'
 
@@ -57,12 +59,19 @@ function createAppActivator({
     }
   }
 
-  function activate(appId) {
+  function activate(appId, { onExplorerMissing = null } = {}) {
     if (!appId) return
     if (isPackagedAumid(appId)) {
       runOnBackend(
         (chosen) => chosen.activatePackaged(appId),
-        (error) => fallbackToAppsFolder(appId, error),
+        (error) => {
+          if (onExplorerMissing && isExplorerMissingError(error)) {
+            logFailure(error)
+            onExplorerMissing()
+          } else {
+            fallbackToAppsFolder(appId, error)
+          }
+        },
       )
     } else {
       openAppsFolderItem(appId)

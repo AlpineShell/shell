@@ -43,6 +43,7 @@ const installerMock = {
   restoreExplorerWhenAlpineExits: vi.fn(() => ({ pid: 1, running: true })),
   startExplorerWhenAlpineExits: vi.fn(() => ({ pid: 2, running: true })),
   uninstall: vi.fn(() => ({ success: false, error: 'uninstall stubbed', leftBehind: [] })),
+  revertShellTemporarily: vi.fn(() => ({ success: true, error: null, handoff: { pid: 3, running: true } })),
 }
 
 const explorerShellMock = {
@@ -97,6 +98,7 @@ beforeEach(() => {
   licenceMock.releaseSelf.mockReset()
   licenceMock.releaseSelf.mockImplementation(async () => true)
   installerMock.uninstall.mockClear()
+  installerMock.revertShellTemporarily.mockClear()
   installerMock.clearShellHandoff.mockClear()
   installerMock.shellHandoffFromThisLogon.mockReset()
   installerMock.shellHandoffFromThisLogon.mockImplementation(() => false)
@@ -799,6 +801,51 @@ describe('ending a test-out from settings', () => {
     expect(installerMock.uninstall).not.toHaveBeenCalled()
     expect(licenceMock.releaseSelf).not.toHaveBeenCalled()
     expect(regCalls).toHaveLength(0)
+    expect(shellShutdown).not.toHaveBeenCalled()
+  })
+})
+
+describe('opening an app that needs Explorer', () => {
+  const APP_ID = 'Contoso.App_8wekyb3d8bbwe!App'
+  const shellShutdown = vi.fn()
+
+  function freshSetup() {
+    delete nodeRequire.cache[nodeRequire.resolve('./setup.js')]
+    const setupModule = nodeRequire('./setup.js')
+    setupModule.setShellShutdown(shellShutdown)
+    return setupModule
+  }
+
+  async function settle(promise) {
+    await vi.advanceTimersByTimeAsync(15000)
+    return promise
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    electronApp.isPackaged = true
+    shellShutdown.mockReset()
+    installerMock.isRevertHelperRunning.mockImplementation((helper) => Boolean(helper && helper.running))
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('hands the desktop to Explorer until the next start of Alpine, then closes Alpine', async () => {
+    const result = await settle(freshSetup().openAppInExplorer(APP_ID))
+    expect(result.success).toBe(true)
+    expect(installerMock.revertShellTemporarily).toHaveBeenCalledWith({ openAppId: APP_ID })
+    expect(shellShutdown).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses during a test-out and keeps Alpine open', async () => {
+    explorerShellMock.shellHostedByExplorer.mockImplementation(() => false)
+    const setupModule = freshSetup()
+    await settle(setupModule.beginTestSession())
+    const result = await settle(setupModule.openAppInExplorer(APP_ID))
+    expect(result.success).toBe(false)
+    expect(installerMock.revertShellTemporarily).not.toHaveBeenCalled()
     expect(shellShutdown).not.toHaveBeenCalled()
   })
 })
