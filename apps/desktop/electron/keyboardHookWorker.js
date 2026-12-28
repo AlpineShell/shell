@@ -74,7 +74,7 @@ function onLowLevelKey(nCode, wParam, lParam) {
   try {
     if (nCode >= 0 && !isCancelled()) {
       const fields = readHookFields(lParam)
-      if (keyboardHookPolicy.keyNeedsVerdict(fields.flags) && shellSwallows(Number(wParam), fields)) return SWALLOW_KEY
+      if (keyboardHookPolicy.keyNeedsVerdict(fields.flags, fields.vkCode) && shellSwallows(Number(wParam), fields)) return SWALLOW_KEY
     }
   } catch (e) {
     console.error('[keyboardHookWorker] hook error:', e.message)

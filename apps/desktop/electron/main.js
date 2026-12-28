@@ -1665,8 +1665,8 @@ function wireKeyCaptures() {
   emojiKeyCapture.onClose(() => launcher.closeEmoji())
 }
 
-function routeKeyboardInput() {
-  keyboardHook.setKeyHandlers([
+function routeKeyboardInput(actingAsShell) {
+  const handlers = [
     shellShortcuts.handleRecordingKey,
     shellHotkeys.handleWinTap,
     emojiKeyCapture.handleKey,
@@ -1674,7 +1674,9 @@ function routeKeyboardInput() {
     shellHotkeys.handleShortcut,
     windowSwitcher.handleKey,
     fixedSurfaceKeys.handleKey,
-  ])
+  ]
+  if (actingAsShell) handlers.push(volume.handleKey)
+  keyboardHook.setKeyHandlers(handlers)
 }
 
 function startShellMode(claimedTakeover = null) {
@@ -1726,7 +1728,7 @@ function startShellMode(claimedTakeover = null) {
 
   wireShellHotkeys()
   wireKeyCaptures()
-  routeKeyboardInput()
+  routeKeyboardInput(takeover.actingAsShell)
 
 
   for (const display of screen.getAllDisplays()) {

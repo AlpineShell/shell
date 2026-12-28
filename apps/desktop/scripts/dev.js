@@ -291,7 +291,7 @@ function startElectron() {
     cwd: projectRoot,
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: false,
-    env: { ...process.env, ALPINE_DEV_CONTROL_PIPE: CONTROL_PIPE },
+    env: { ALPINE_PREVIEW_SHELL: '1', ...process.env, ALPINE_DEV_CONTROL_PIPE: CONTROL_PIPE },
   })
   child.stdout.on('data', (data) => {
     if (exiting) return

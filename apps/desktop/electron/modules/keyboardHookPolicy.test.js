@@ -11,6 +11,9 @@ const {
   WM_SYSKEYUP,
   LLKHF_INJECTED,
   KEY_STRUCT_BYTES,
+  VK_VOLUME_MUTE,
+  VK_VOLUME_DOWN,
+  VK_VOLUME_UP,
   VERDICT_WAIT_MS,
   MAX_VERDICT_SEQ,
   VERDICT_SLOT,
@@ -20,6 +23,7 @@ const {
   hookFieldsFromStruct,
   keyEventFromHookFields,
   keyEventFromHookStruct,
+  isVolumeVirtualKey,
   keyNeedsVerdict,
   nextVerdictSeq,
   encodeVerdict,
@@ -145,6 +149,15 @@ describe('keyNeedsVerdict', () => {
   it('lets keys software injected through without asking, as the main thread never routes them', () => {
     expect(keyNeedsVerdict(LLKHF_INJECTED)).toBe(false)
     expect(keyNeedsVerdict(LLKHF_INJECTED | 0x01)).toBe(false)
+    expect(keyNeedsVerdict(LLKHF_INJECTED, VK_M)).toBe(false)
+  })
+
+  it('asks the main thread about injected volume keys synthesized by HID services or keyboard drivers', () => {
+    for (const vkCode of [VK_VOLUME_MUTE, VK_VOLUME_DOWN, VK_VOLUME_UP]) {
+      expect(isVolumeVirtualKey(vkCode)).toBe(true)
+      expect(keyNeedsVerdict(LLKHF_INJECTED, vkCode)).toBe(true)
+    }
+    expect(isVolumeVirtualKey(VK_M)).toBe(false)
   })
 })
 

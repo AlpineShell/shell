@@ -29,6 +29,9 @@ const VK_LCONTROL = 0xA2
 const VK_RCONTROL = 0xA3
 const VK_LMENU = 0xA4
 const VK_RMENU = 0xA5
+const VK_VOLUME_MUTE = 0xAD
+const VK_VOLUME_DOWN = 0xAE
+const VK_VOLUME_UP = 0xAF
 const VK_OEM_PERIOD = 0xBE
 
 function isWinKey(vkCode) {
@@ -37,6 +40,10 @@ function isWinKey(vkCode) {
 
 function isAltKey(vkCode) {
   return vkCode === VK_LMENU || vkCode === VK_RMENU
+}
+
+function isVolumeKey(vkCode) {
+  return vkCode === VK_VOLUME_MUTE || vkCode === VK_VOLUME_DOWN || vkCode === VK_VOLUME_UP
 }
 
 module.exports = {
@@ -71,7 +78,11 @@ module.exports = {
   VK_RCONTROL,
   VK_LMENU,
   VK_RMENU,
+  VK_VOLUME_MUTE,
+  VK_VOLUME_DOWN,
+  VK_VOLUME_UP,
   VK_OEM_PERIOD,
   isWinKey,
   isAltKey,
+  isVolumeKey,
 }

@@ -44,7 +44,7 @@ impl IMMNotificationClient_Impl for StaleBindingNotifier_Impl {
     }
 
     fn OnDeviceAdded(&self, _device_id: &PCWSTR) -> windows_core::Result<()> {
-        self.stale.mark_capture_stale();
+        self.stale.mark_all_stale();
         AUDIO_EVENTS.forward_devices_changed();
         Ok(())
     }

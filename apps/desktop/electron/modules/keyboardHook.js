@@ -38,7 +38,9 @@ function reportHandlerError(handleKey, error) {
 }
 
 function shellSwallowsKey(keyEvent) {
-  return keyHandlers.length > 0 && !keyEvent.injected && keyboardHookPolicy.routeKeyEvent(keyHandlers, keyEvent, reportHandlerError)
+  if (keyHandlers.length === 0) return false
+  if (keyEvent.injected && !keyboardHookPolicy.isVolumeVirtualKey(keyEvent.vkCode)) return false
+  return keyboardHookPolicy.routeKeyEvent(keyHandlers, keyEvent, reportHandlerError)
 }
 
 function shellSwallowsThreadRequest(request) {

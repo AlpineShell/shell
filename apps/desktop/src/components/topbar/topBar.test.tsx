@@ -12,6 +12,7 @@ vi.mock('./noticeStatus', () => ({ default: () => <i data-el="notice" /> }))
 vi.mock('./launcherTrigger', () => ({ default: () => <i data-el="launcher" /> }))
 vi.mock('./systemTray', () => ({ default: () => <i data-el="tray" /> }))
 vi.mock('./status/mediaStatus', () => ({ default: () => <i data-el="media" /> }))
+vi.mock('./status/volumeFeedback', () => ({ default: () => <i data-el="volume-feedback" /> }))
 vi.mock('./status/microphoneStatus', () => ({ default: () => <i data-el="microphone" /> }))
 vi.mock('./desktopSwitcher', () => ({ default: () => <i data-el="desktops" /> }))
 vi.mock('./status/statusIndicator', () => ({ default: () => <i data-el="status" /> }))
@@ -72,6 +73,16 @@ describe('top bar structure', () => {
       ['tray', 'media', 'microphone', 'status', 'plugins-right', 'clock'],
     ])
     expect(container.querySelectorAll('.z-10 > div')).toHaveLength(3)
+  })
+
+  it('renders standalone volume feedback in the right cluster when the media item is hidden', () => {
+    Object.assign(window.topbar, {
+      initialLayout: { slots: { left: [], center: [], right: ['media', 'status', 'clock'] }, hidden: ['media'] },
+    })
+    const { container } = render(<TopBar />)
+    const right = container.querySelectorAll('.z-10 > div')[2]
+    expect(Array.from(right.querySelectorAll('i')).map((el) => el.getAttribute('data-el'))).toContain('volume-feedback')
+    expect(Array.from(right.querySelectorAll('i')).map((el) => el.getAttribute('data-el'))).not.toContain('media')
   })
 
   it('keeps the notices first in the centre cluster whatever the layout puts there', () => {

@@ -1,5 +1,5 @@
 const koffi = require('koffi')
-const { shellHookAppCommand } = require('./appCommandPolicy')
+const { appCommandFromLParam, shellHookAppCommand, volumeKeyAction } = require('./appCommandPolicy')
 const { rectInsideShellWindow } = require('./desktopHostGeometry')
 
 const user32 = koffi.load('user32.dll')
@@ -39,6 +39,7 @@ const SetShellWindow = user32.func('__stdcall', 'SetShellWindow', 'int', ['uintp
 const SetTaskmanWindow = user32.func('__stdcall', 'SetTaskmanWindow', 'int', ['uintptr_t'])
 const RegisterShellHookWindow = user32.func('__stdcall', 'RegisterShellHookWindow', 'int', ['uintptr_t'])
 const RegisterWindowMessageW = user32.func('__stdcall', 'RegisterWindowMessageW', 'uint32', ['str16'])
+const ChangeWindowMessageFilterEx = user32.func('__stdcall', 'ChangeWindowMessageFilterEx', 'int', ['uintptr_t', 'uint32', 'uint32', 'void *'])
 const GetShellWindow = user32.func('__stdcall', 'GetShellWindow', 'uintptr_t', [])
 const SetParent = user32.func('__stdcall', 'SetParent', 'uintptr_t', ['uintptr_t', 'uintptr_t'])
 const IsWindow = user32.func('__stdcall', 'IsWindow', 'int', ['uintptr_t'])
@@ -83,7 +84,9 @@ const MONITOR_INFO_SIZE = 40
 const MONITOR_BOUNDS_OFFSET = 4
 const ICC_LISTVIEW_CLASSES = 0x00000001
 const WM_MOUSEACTIVATE = 0x0021
+const WM_APPCOMMAND = 0x0319
 const MA_NOACTIVATE = 3
+const MSGFLT_ALLOW = 1
 
 const PROGMAN_STYLE = (WS_POPUP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS) >>> 0
 const CHILD_STYLE = (WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS) >>> 0
@@ -102,17 +105,18 @@ function toNum(value) {
   return typeof value === 'bigint' ? Number(value) : value
 }
 
-function dispatchAppCommand(hookCode, lParam) {
-  const appCommand = shellHookAppCommand(hookCode, lParam)
-  if (appCommand === null || !appCommandListener) return
+function dispatchAppCommand(appCommand) {
+  if (appCommand === null || !appCommandListener || !volumeKeyAction(appCommand)) return false
   setImmediate(() => {
     try { appCommandListener(appCommand) } catch (e) { console.error('[shellWindow] app command error:', e.message) }
   })
+  return true
 }
 
 function shellWndProc(h, msg, wParam, lParam) {
   if (msg === WM_MOUSEACTIVATE) return MA_NOACTIVATE
-  if (shellHookMessage && msg === shellHookMessage) dispatchAppCommand(wParam, lParam)
+  if (msg === WM_APPCOMMAND && dispatchAppCommand(appCommandFromLParam(lParam))) return 1
+  if (shellHookMessage && msg === shellHookMessage && dispatchAppCommand(shellHookAppCommand(wParam, lParam))) return 1
   return DefWindowProcW(h, msg, wParam, lParam)
 }
 
@@ -200,6 +204,8 @@ function register() {
     const shellErr = toNum(shellOk) ? 0 : GetLastError()
     const taskmanOk = SetTaskmanWindow(progman)
     shellHookMessage = RegisterWindowMessageW('SHELLHOOK')
+    ChangeWindowMessageFilterEx(progman, WM_APPCOMMAND, MSGFLT_ALLOW, null)
+    if (shellHookMessage) ChangeWindowMessageFilterEx(progman, shellHookMessage, MSGFLT_ALLOW, null)
     const hookOk = RegisterShellHookWindow(progman)
     const current = GetShellWindow()
     const match = toNum(current) === toNum(progman)
