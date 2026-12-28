@@ -14,8 +14,11 @@ function attributeValue(attributes, name) {
 }
 
 function applicationAttributes(manifest, applicationId) {
+  const wanted = String(applicationId || '').toLowerCase()
+  if (!wanted) return null
   for (const [, attributes] of String(manifest || '').matchAll(APPLICATION_TAG)) {
-    if (attributeValue(attributes, 'Id') === applicationId) return attributes
+    const id = attributeValue(attributes, 'Id')
+    if (id && id.toLowerCase() === wanted) return attributes
   }
   return null
 }

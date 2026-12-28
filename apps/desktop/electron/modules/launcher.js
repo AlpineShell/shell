@@ -1,4 +1,3 @@
-const { BrowserWindow } = require('electron')
 const fs = require('fs')
 const path = require('path')
 const { activateWindow, forceForeground, getForegroundWindow, minimizeWindow, maximizeWindow, closeWindow, insertText, pasteInto } = require('./winFocus')
@@ -6,6 +5,7 @@ const { focusTargetOnHide, captureFocusTarget } = require('./launcherFocusPolicy
 const appActivator = require('../appActivator')
 const appCatalog = require('./appCatalog')
 const appLaunch = require('./appLaunch')
+const shellNotice = require('./shellNotice')
 const shellSurfaces = require('./shellSurfaces')
 const { raiseTopBar } = require('./topBarZOrder')
 
@@ -43,9 +43,23 @@ function getActiveDisplayId() {
   return activeTopBar ? activeDisplayId : null
 }
 
+function isTopBarHeldByOtherSurface(topBar) {
+  const state = topBar.topBarState
+  if (state && (state.activeRegion || (state.passiveRestore && state.passiveRestore.isPending()))) return true
+  return shellNotice.ownsTopBar(topBar)
+}
+
 function finishHide(topBar) {
   if (topBar.isDestroyed()) return
   topBar.webContents.send('launcher/hide')
+  if (isTopBarHeldByOtherSurface(topBar)) {
+    if (typeof topBar.reconcileTopBarInteraction === 'function') {
+      topBar.reconcileTopBarInteraction()
+    } else if (!topBar.topBarState?.menuFocusable && (typeof topBar.isFocusable !== 'function' || topBar.isFocusable())) {
+      topBar.setFocusable(false)
+    }
+    return
+  }
   if (typeof topBar.restorePassiveTopBar === 'function') topBar.restorePassiveTopBar()
   else topBar.setAlwaysOnTop(false)
   if (typeof topBar.isFocusable !== 'function' || topBar.isFocusable()) topBar.setFocusable(false)
@@ -142,6 +156,7 @@ function showLauncher(displayId, mode) {
   topBar.webContents.send('topbar/close-menus')
   topBar.setFocusable(true)
   topBar.setIgnoreMouseEvents(false)
+  if (topBar.topBarState) topBar.topBarState.ignoring = false
   applyPanelBounds(topBar, displayId)
   raiseTopBar(topBar)
 
@@ -203,6 +218,7 @@ function showEmoji() {
 
   topBar.webContents.send('topbar/close-menus')
   topBar.setIgnoreMouseEvents(false)
+  if (topBar.topBarState) topBar.topBarState.ignoring = false
   applyPanelBounds(topBar, display.id)
   raiseTopBar(topBar)
   topBar.webContents.send('launcher/show', { displayId: display.id, mode: 'emoji', capture: true })
@@ -264,8 +280,8 @@ function runWindowCommand(action) {
 module.exports = {
   handlers: {
     'launcher/show': (event) => {
+      const { BrowserWindow, screen } = require('electron')
       const win = BrowserWindow.fromWebContents(event.sender)
-      const { screen } = require('electron')
       const display = win ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay()
       showLauncher(display.id)
     },

@@ -142,4 +142,15 @@ describe('shellNotice topbar z-order', () => {
     vi.advanceTimersByTime(PASSIVE_RESTORE_DELAY_MS)
     expect(topBar.restorePassiveTopBar).not.toHaveBeenCalled()
   })
+
+  it('reports ownership of a topbar while a notice is active and releases it on dismiss', () => {
+    const topBar = fakeTopBar({ topBarState: { displayId: 1, activeRegion: null, passiveRestore: { isPending: () => false } } })
+    expect(notice.ownsTopBar(topBar)).toBe(false)
+
+    notice.show({ id: 'x', message: 'ask', confirm: { label: 'Go', run: () => {} } })
+    expect(notice.ownsTopBar(topBar)).toBe(true)
+
+    notice.handlers['notice/dismiss']()
+    expect(notice.ownsTopBar(topBar)).toBe(false)
+  })
 })

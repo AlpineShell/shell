@@ -70,10 +70,70 @@ function readPackageFullNames(keyHandle) {
   return names
 }
 
-function familyNameOfPackage(fullName) {
+function parsePackageFullName(fullName) {
   const parts = String(fullName || '').split('_')
   if (parts.length !== 5 || !parts[0] || !parts[4]) return null
-  return `${parts[0]}_${parts[4]}`
+  return {
+    fullName: String(fullName),
+    name: parts[0],
+    version: parts[1],
+    architecture: parts[2].toLowerCase(),
+    resourceId: parts[3].toLowerCase(),
+    publisherId: parts[4],
+    familyName: `${parts[0]}_${parts[4]}`,
+  }
+}
+
+function familyNameOfPackage(fullName) {
+  return parsePackageFullName(fullName)?.familyName ?? null
+}
+
+function isResourcePackage(parsed) {
+  return Boolean(parsed.resourceId && parsed.resourceId !== 'neutral')
+}
+
+function compareVersionStrings(left, right) {
+  const leftParts = left.split('.').map((segment) => Number.parseInt(segment, 10) || 0)
+  const rightParts = right.split('.').map((segment) => Number.parseInt(segment, 10) || 0)
+  const count = Math.max(leftParts.length, rightParts.length)
+  for (let i = 0; i < count; i++) {
+    const diff = (leftParts[i] || 0) - (rightParts[i] || 0)
+    if (diff !== 0) return diff
+  }
+  return 0
+}
+
+const ARCHITECTURE_PRIORITY = { arm64: 4, x64: 4, x86: 3, neutral: 2 }
+
+function architectureRank(architecture) {
+  return ARCHITECTURE_PRIORITY[architecture] ?? 1
+}
+
+function preferPackageFullName(current, candidate) {
+  if (!current) return candidate
+  const existing = parsePackageFullName(current)
+  const next = parsePackageFullName(candidate)
+  if (!next) return current
+  if (!existing) return candidate
+  const existingIsResource = isResourcePackage(existing)
+  const nextIsResource = isResourcePackage(next)
+  if (existingIsResource !== nextIsResource) return nextIsResource ? current : candidate
+  const versionDiff = compareVersionStrings(next.version, existing.version)
+  if (versionDiff !== 0) return versionDiff > 0 ? candidate : current
+  const archDiff = architectureRank(next.architecture) - architectureRank(existing.architecture)
+  if (archDiff !== 0) return archDiff > 0 ? candidate : current
+  return current
+}
+
+function indexPackageFamilies(fullNames) {
+  const map = new Map()
+  for (const fullName of fullNames) {
+    const parsed = parsePackageFullName(fullName)
+    if (!parsed) continue
+    const key = parsed.familyName.toLowerCase()
+    map.set(key, preferPackageFullName(map.get(key), parsed.fullName))
+  }
+  return map
 }
 
 let fullNameByFamily = null
@@ -96,21 +156,16 @@ function armChangeNotification() {
 }
 
 function buildFamilyMap() {
-  const map = new Map()
   const keyHandle = watchedKey !== null ? watchedKey : openRepositoryKey()
-  if (keyHandle === null) return map
+  if (keyHandle === null) return new Map()
   try {
-    for (const fullName of readPackageFullNames(keyHandle)) {
-      const family = familyNameOfPackage(fullName)
-      if (family) map.set(family.toLowerCase(), fullName)
-    }
+    return indexPackageFamilies(readPackageFullNames(keyHandle))
   } finally {
     if (watchedKey === null) {
       const api = loadBindings()
       if (api) api.closeKey(keyHandle)
     }
   }
-  return map
 }
 
 function familyMapIsStale() {
@@ -230,4 +285,12 @@ function watchPackages(onPackagesChanged, onWatchLost) {
   return true
 }
 
-module.exports = { packageFullNameForFamily, packageRootForFamily, familyNameOfPackage, watchPackages, releaseWatch }
+module.exports = {
+  packageFullNameForFamily,
+  packageRootForFamily,
+  familyNameOfPackage,
+  preferPackageFullName,
+  indexPackageFamilies,
+  watchPackages,
+  releaseWatch,
+}

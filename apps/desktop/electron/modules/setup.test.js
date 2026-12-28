@@ -839,14 +839,15 @@ describe('opening an app that needs Explorer', () => {
     expect(shellShutdown).toHaveBeenCalledTimes(1)
   })
 
-  it('refuses during a test-out and keeps Alpine open', async () => {
+  it('ends a test-out without touching the registry, opens the app in Explorer, and closes Alpine', async () => {
     explorerShellMock.shellHostedByExplorer.mockImplementation(() => false)
     const setupModule = freshSetup()
     await settle(setupModule.beginTestSession())
     const result = await settle(setupModule.openAppInExplorer(APP_ID))
-    expect(result.success).toBe(false)
+    expect(result.success).toBe(true)
     expect(installerMock.revertShellTemporarily).not.toHaveBeenCalled()
-    expect(shellShutdown).not.toHaveBeenCalled()
+    expect(installerMock.startExplorerWhenAlpineExits).toHaveBeenCalledWith({ openAppId: APP_ID })
+    expect(shellShutdown).toHaveBeenCalledTimes(1)
   })
 })
 

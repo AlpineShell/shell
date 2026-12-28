@@ -397,9 +397,11 @@ function isTestSession() {
   return testSessionExplorerRetirement !== null
 }
 
-function handBackFromTestSession() {
+function handBackFromTestSession({ openAppId = null } = {}) {
   const reportHandBackFailed = () => ({ success: false, error: TEST_SESSION_HAND_BACK_FAILED })
-  const handoff = installer.startExplorerWhenAlpineExits()
+  const handoff = openAppId
+    ? installer.startExplorerWhenAlpineExits({ openAppId })
+    : installer.startExplorerWhenAlpineExits()
   if (!handoff) return reportHandBackFailed()
   return { success: true, error: null, handoff, abandonHandoff: reportHandBackFailed }
 }
@@ -455,6 +457,9 @@ async function runRevert(action, { beforeAction = null, endsTestSession = false 
 }
 
 function openAppInExplorer(appId) {
+  if (isTestSession()) {
+    return runRevert(() => handBackFromTestSession({ openAppId: appId }), { endsTestSession: true })
+  }
   return runRevert(() => installer.revertShellTemporarily({ openAppId: appId }))
 }
 

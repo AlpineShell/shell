@@ -262,9 +262,9 @@ function isRevertHelperRunning(helper) {
   return Boolean(helper && helper.running)
 }
 
-function launchExplorerRestorer(scriptName, shellGraceSeconds) {
+function launchExplorerRestorer(scriptName, shellGraceSeconds, { openAppId = null } = {}) {
   try {
-    const helper = revertScript.buildRestoreExplorerOnExitScript({ processId: process.pid, shellGraceSeconds })
+    const helper = revertScript.buildRestoreExplorerOnExitScript({ processId: process.pid, shellGraceSeconds, openAppId })
     const scriptPath = writeRevertHelper(scriptName, helper.script)
     return launchRevertHelper(scriptPath, helper.env)
   } catch (e) {
@@ -277,8 +277,8 @@ function restoreExplorerWhenAlpineExits() {
   return launchExplorerRestorer('alpine_restore_explorer.ps1', RESTORE_EXPLORER_GRACE_SECONDS)
 }
 
-function startExplorerWhenAlpineExits() {
-  return launchExplorerRestorer('alpine_end_test_session.ps1', 0)
+function startExplorerWhenAlpineExits({ openAppId = null } = {}) {
+  return launchExplorerRestorer('alpine_end_test_session.ps1', 0, { openAppId })
 }
 
 function getProcessImageName() {
