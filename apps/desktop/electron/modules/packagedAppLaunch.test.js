@@ -11,7 +11,7 @@ const ARMOURY_CRATE = { appId: 'B9ECED6F.ArmouryCrate_qmba6cd70vzyy!App', name: 
 const UWP_MANIFEST = '<Package><Applications><Application Id="App" EntryPoint="ArmouryCrate.App"></Application></Applications></Package>'
 const FULL_TRUST_MANIFEST = '<Package><Applications><Application Id="App" EntryPoint="Windows.FullTrustApplication"></Application></Applications></Package>'
 
-const activator = { activate: vi.fn(), isPackagedAumid }
+const activator = { activate: vi.fn(), activateElevated: vi.fn(), isPackagedAumid }
 const packages = { packageRootForFamily: vi.fn() }
 const explorerShell = { shellHostedByExplorer: vi.fn() }
 const notice = { show: vi.fn() }
@@ -43,6 +43,7 @@ beforeEach(() => {
   packageRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'alpine-packaged-app-'))
   installManifest(UWP_MANIFEST)
   activator.activate.mockReset()
+  activator.activateElevated.mockReset()
   notice.show.mockReset()
   packages.packageRootForFamily.mockReset().mockImplementation(() => packageRoot)
   explorerShell.shellHostedByExplorer.mockReset().mockImplementation(() => false)
@@ -115,5 +116,18 @@ describe('launching a packaged app', () => {
     await packagedAppLaunch.launch({ appId: 'Microsoft.Windows.Explorer', name: 'File Explorer' })
     expect(activator.activate).toHaveBeenCalledWith('Microsoft.Windows.Explorer')
     expect(packages.packageRootForFamily).not.toHaveBeenCalled()
+  })
+
+  it('offers Explorer for an elevated launch of an app that cannot run without it', async () => {
+    await packagedAppLaunch.launchElevated(ARMOURY_CRATE)
+    expect(activator.activateElevated).not.toHaveBeenCalled()
+    expect(lastNotice()).toMatchObject({ title: 'Armoury Crate', confirm: { label: 'Switch to Explorer' } })
+  })
+
+  it('activates a full trust app elevated as before', async () => {
+    installManifest(FULL_TRUST_MANIFEST)
+    await packagedAppLaunch.launchElevated(ARMOURY_CRATE)
+    expect(activator.activateElevated).toHaveBeenCalledWith(ARMOURY_CRATE.appId)
+    expect(notice.show).not.toHaveBeenCalled()
   })
 })

@@ -620,6 +620,7 @@ function createTopBarWindow(display) {
   loadAppURL(win, getURL('topbar', display.id))
 
   const state = {
+    displayId: display.id,
     ignoring: true,
     activeRegion: null,
     interactiveZones: null,
@@ -718,6 +719,16 @@ function createTopBarWindow(display) {
   })
   state.passiveRestore = passiveRestore
   win.cancelPendingPassiveRestore = () => passiveRestore.cancel()
+
+  win.reconcileTopBarInteraction = () => {
+    if (win.isDestroyed()) return
+    if (launcher.isLauncherActive(win)) return
+    if (hookSurfaceOwnsTopBar(win)) return
+    if (!state.menuFocusable && win.isFocusable()) win.setFocusable(false)
+    state.ignoring = true
+    win.setIgnoreMouseEvents(true)
+    evaluateTopBarInteraction(win, state)
+  }
 
   win.restorePassiveTopBar = () => {
     if (win.isDestroyed()) return

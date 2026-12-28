@@ -71,4 +71,17 @@ async function launch({ appId, name }) {
   appActivator.activate(appId, { onExplorerMissing: () => offerExplorer(app) })
 }
 
-module.exports = { launch, setExplorerAppOpener }
+async function launchElevated({ appId, name }) {
+  if (!appActivator.isPackagedAumid(appId) || explorerShell.shellHostedByExplorer() !== false) {
+    appActivator.activateElevated(appId)
+    return
+  }
+  const app = { appId, name: name || appId }
+  if (await needsExplorer(appId)) {
+    offerExplorer(app)
+    return
+  }
+  appActivator.activateElevated(appId)
+}
+
+module.exports = { launch, launchElevated, setExplorerAppOpener }

@@ -237,11 +237,17 @@ describe('buildTemporaryRevertScript for an app that needs Explorer', () => {
   const target = { processImageName: IMAGE, shellKeyPath: WINLOGON_KEY, shellExePath: ALPINE_EXE }
   const { script, env } = buildTemporaryRevertScript({ ...target, openAppId: APP_ID })
 
-  it('opens the app last, once Explorer holds the desktop again', () => {
-    expect(script.indexOf(START_EXPLORER)).toBeGreaterThan(-1)
-    expect(script.indexOf('Set-ItemProperty')).toBeGreaterThan(script.indexOf(START_EXPLORER))
-    expect(script.indexOf('while (-not (Test-DesktopShell)')).toBeGreaterThan(script.indexOf('Set-ItemProperty'))
-    expect(script.indexOf(OPEN_APP)).toBeGreaterThan(script.indexOf('while (-not (Test-DesktopShell)'))
+  it('waits for Explorer to claim the desktop before restoring the shell key, then opens the app', () => {
+    const startExplorer = script.indexOf(START_EXPLORER)
+    const waitDesktop = script.indexOf('while (-not (Test-DesktopShell)')
+    const restoreShell = script.indexOf('Set-ItemProperty')
+    const guardOpen = script.indexOf('if (-not $canSeeDesktopShell -or (Test-DesktopShell)) {')
+    const openApp = script.indexOf(OPEN_APP)
+    expect(startExplorer).toBeGreaterThan(-1)
+    expect(waitDesktop).toBeGreaterThan(startExplorer)
+    expect(restoreShell).toBeGreaterThan(waitDesktop)
+    expect(guardOpen).toBeGreaterThan(restoreShell)
+    expect(openApp).toBeGreaterThan(guardOpen)
   })
 
   it('carries the app in the environment, never in the script', () => {
@@ -369,5 +375,20 @@ describe('buildRestoreExplorerOnExitScript', () => {
     expect(script.match(/Remove-Item/g)).toHaveLength(1)
     expect(script.trimEnd().split('\r\n').at(-1)).toBe('Remove-Item -LiteralPath $PSCommandPath -Force')
     expect(skippedDirs).toEqual([])
+  })
+
+  it('opens a requested app once Explorer holds the desktop without touching the registry', () => {
+    const appId = 'Microsoft.WindowsCalculator_8wekyb3d8bbwe!App'
+    const openApp = "Start-Process -FilePath explorer.exe -ArgumentList ('shell:AppsFolder\\' + $env:ALPINE_REVERT_OPEN_APP)"
+    const withApp = buildRestoreExplorerOnExitScript({ processId: 4242, shellGraceSeconds: 0, openAppId: appId })
+    expect(withApp.env).toEqual({ ALPINE_REVERT_PROCESS_ID: '4242', ALPINE_REVERT_OPEN_APP: appId })
+    expect(withApp.script).not.toContain(appId)
+    expect(withApp.script).not.toContain('Set-ItemProperty')
+    expect(withApp.script.match(/Add-Type/g)).toHaveLength(1)
+    const startExplorer = withApp.script.indexOf(START_EXPLORER)
+    const waitDesktop = withApp.script.indexOf('while (-not (Test-DesktopShell)')
+    const openPos = withApp.script.indexOf(openApp)
+    expect(waitDesktop).toBeGreaterThan(startExplorer)
+    expect(openPos).toBeGreaterThan(waitDesktop)
   })
 })

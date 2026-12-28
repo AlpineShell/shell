@@ -39,6 +39,25 @@ function cursorDisplayId() {
   }
 }
 
+function topBarDisplayId(win) {
+  if (win && win.topBarState && win.topBarState.displayId != null) return win.topBarState.displayId
+  try {
+    const raw = new URL(win.webContents.getURL()).searchParams.get('displayId')
+    if (raw === null || raw === '') return null
+    const id = Number(raw)
+    return Number.isFinite(id) ? id : null
+  } catch {
+    return null
+  }
+}
+
+function ownsTopBar(win) {
+  if (!current) return false
+  if (current.displayId == null) return true
+  const displayId = topBarDisplayId(win)
+  return displayId == null || displayId === current.displayId
+}
+
 function listTopbars() {
   if (topbarProvider) return topbarProvider()
   try {
@@ -216,6 +235,7 @@ module.exports = {
   },
   start,
   setTopbarProvider,
+  ownsTopBar,
   show,
   dismiss,
 }

@@ -94,6 +94,11 @@ describe('the temporary revert', () => {
     expect(spawnMock.mock.calls[0][2].env.ALPINE_REVERT_OPEN_APP).toBe('Contoso.App_8wekyb3d8bbwe!App')
   })
 
+  it('hands the app to open to the test-out exit helper', () => {
+    installer.startExplorerWhenAlpineExits({ openAppId: 'Contoso.App_8wekyb3d8bbwe!App' })
+    expect(spawnMock.mock.calls[0][2].env.ALPINE_REVERT_OPEN_APP).toBe('Contoso.App_8wekyb3d8bbwe!App')
+  })
+
   it('still hands the shell to Explorer when the sign-in cannot be read', () => {
     logonSessionMock.currentLogonId.mockImplementation(() => null)
 

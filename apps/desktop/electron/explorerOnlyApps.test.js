@@ -40,6 +40,11 @@ describe('manifestNeedsExplorer', () => {
     expect(manifestNeedsExplorer(mixed, 'Missing')).toBe(false)
   })
 
+  it('matches the application id without depending on case', () => {
+    expect(manifestNeedsExplorer(manifest('<Application Id="App" EntryPoint="Contoso.App">'), 'app')).toBe(true)
+    expect(manifestNeedsExplorer(manifest('<Application Id="Contoso.MainApp" EntryPoint="Contoso.App">'), 'contoso.mainapp')).toBe(true)
+  })
+
   it('makes nothing of an empty or broken manifest', () => {
     expect(manifestNeedsExplorer('', 'App')).toBe(false)
     expect(manifestNeedsExplorer(null, 'App')).toBe(false)

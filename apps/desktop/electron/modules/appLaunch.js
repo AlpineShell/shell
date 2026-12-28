@@ -2,7 +2,6 @@ const { shell: electronShell } = require('electron')
 const { letLaunchedAppComeForward } = require('./winFocus')
 const appCatalog = require('./appCatalog')
 const appManager = require('./appManager')
-const appActivator = require('../appActivator')
 const packagedAppLaunch = require('./packagedAppLaunch')
 const { shellExecute, shellExecuteElevated } = require('../shellExecute')
 const pluginBackendHost = require('../pluginBackendHost')
@@ -39,7 +38,7 @@ function launchAdminItem(item) {
   if (item.lnkPath) {
     shellExecuteElevated(item.lnkPath).catch(() => {})
   } else if (item.appId) {
-    appActivator.activateElevated(item.appId)
+    packagedAppLaunch.launchElevated(item).catch((e) => console.error('[appLaunch] could not launch elevated', item.appId, '-', e.message))
   }
   return { success: true }
 }

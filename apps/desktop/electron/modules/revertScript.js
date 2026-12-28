@@ -110,22 +110,32 @@ function buildHandBackToExplorer() {
   ]
 }
 
-function buildOpenAppOnceExplorerIsBack() {
+function buildOpenAppInExplorer() {
   return [
-    ...buildDesktopShellProbe(),
-    ...buildWaitForDesktopShell(OPEN_APP_SHELL_WAIT_SECONDS),
     buildDelaySeconds(EXPLORER_START_SETTLE_SECONDS),
-    `Start-Process -FilePath explorer.exe -ArgumentList ('shell:AppsFolder\\' + $env:${OPEN_APP_VAR})`,
+    'if (-not $canSeeDesktopShell -or (Test-DesktopShell)) {',
+    `  Start-Process -FilePath explorer.exe -ArgumentList ('shell:AppsFolder\\' + $env:${OPEN_APP_VAR})`,
+    '}',
   ]
 }
 
 function buildTemporaryRevertScript({ processImageName, shellKeyPath, shellExePath, openAppId = null }) {
+  const restoreShell = `Set-ItemProperty -LiteralPath ('Registry::' + $env:${SHELL_KEY_VAR}) -Name Shell -Value $env:${SHELL_EXE_VAR}`
+  const afterHandBack = openAppId
+    ? [
+        ...buildDesktopShellProbe(),
+        ...buildWaitForDesktopShell(OPEN_APP_SHELL_WAIT_SECONDS),
+        restoreShell,
+        ...buildOpenAppInExplorer(),
+      ]
+    : [
+        buildDelaySeconds(EXPLORER_START_SETTLE_SECONDS),
+        restoreShell,
+      ]
   return {
     script: buildScript([
       ...buildHandBackToExplorer(),
-      buildDelaySeconds(EXPLORER_START_SETTLE_SECONDS),
-      `Set-ItemProperty -LiteralPath ('Registry::' + $env:${SHELL_KEY_VAR}) -Name Shell -Value $env:${SHELL_EXE_VAR}`,
-      ...(openAppId ? buildOpenAppOnceExplorerIsBack() : []),
+      ...afterHandBack,
     ]),
     env: {
       [IMAGE_VAR]: processImageName,
@@ -183,14 +193,23 @@ function buildStartExplorerUnlessDesktopShellReturns(graceSeconds) {
   ]
 }
 
-function buildRestoreExplorerOnExitScript({ processId, shellGraceSeconds }) {
+function buildRestoreExplorerOnExitScript({ processId, shellGraceSeconds, openAppId = null }) {
   return {
     script: buildScript([
       ...buildDesktopShellProbe(),
       ...buildWaitForProcessIdExit(),
       ...buildStartExplorerUnlessDesktopShellReturns(shellGraceSeconds),
+      ...(openAppId
+        ? [
+            ...buildWaitForDesktopShell(OPEN_APP_SHELL_WAIT_SECONDS),
+            ...buildOpenAppInExplorer(),
+          ]
+        : []),
     ]),
-    env: { [PROCESS_ID_VAR]: String(processId) },
+    env: {
+      [PROCESS_ID_VAR]: String(processId),
+      ...(openAppId ? { [OPEN_APP_VAR]: openAppId } : {}),
+    },
     skippedDirs: [],
   }
 }
