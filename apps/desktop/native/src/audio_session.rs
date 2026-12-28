@@ -6,7 +6,6 @@ use windows::Win32::Media::Audio::Endpoints::{IAudioEndpointVolume, IAudioEndpoi
 use windows::Win32::Media::Audio::{eMultimedia, eRender, IMMDeviceEnumerator, MMDeviceEnumerator};
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
 
-use crate::audio_devices::device_id;
 use crate::audio_events::{volume_change_forwarder, AUDIO_EVENTS};
 use crate::capture_sessions::CaptureSessions;
 use crate::endpoint_watcher::{StaleBindings, WatchedEnumerator};
@@ -18,7 +17,6 @@ pub struct VolumeState {
 }
 
 struct BoundEndpoint {
-    device_id: String,
     volume: IAudioEndpointVolume,
     meter: IAudioMeterInformation,
     volume_watch: Option<IAudioEndpointVolumeCallback>,
@@ -169,18 +167,13 @@ impl AudioSession {
     fn rebind_default_endpoint(&mut self) -> windows::core::Result<()> {
         self.stale.render.swap(false, Ordering::AcqRel);
         let device = unsafe { self.ensure_enumerator()?.GetDefaultAudioEndpoint(eRender, eMultimedia)? };
-        let default_id = device_id(&device)?;
-        let still_bound = self.bound.as_ref().is_some_and(|bound| bound.device_id == default_id);
-        if !still_bound {
-            let volume: IAudioEndpointVolume = unsafe { device.Activate(CLSCTX_ALL, None)? };
-            let meter: IAudioMeterInformation = unsafe { device.Activate(CLSCTX_ALL, None)? };
-            self.bound = Some(BoundEndpoint {
-                device_id: default_id,
-                volume,
-                meter,
-                volume_watch: None,
-            });
-        }
+        let volume: IAudioEndpointVolume = unsafe { device.Activate(CLSCTX_ALL, None)? };
+        let meter: IAudioMeterInformation = unsafe { device.Activate(CLSCTX_ALL, None)? };
+        self.bound = Some(BoundEndpoint {
+            volume,
+            meter,
+            volume_watch: None,
+        });
         Ok(())
     }
 
@@ -191,7 +184,8 @@ impl AudioSession {
         self.release_binding();
         let retried = self.bind_default_endpoint().and_then(&body);
         if retried.is_err() {
-            self.release_binding();
+            self.bound = None;
+            let _ = self.ensure_enumerator();
         }
         retried.map_err(|error| describe_failure(&error))
     }

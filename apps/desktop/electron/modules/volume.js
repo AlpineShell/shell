@@ -1,4 +1,4 @@
-const { volumeKeyAction } = require('./appCommandPolicy')
+const { volumeKeyAction, volumeActionForVirtualKey } = require('./appCommandPolicy')
 const { NO_AUDIO_DEVICES, isEndpointId, findAudioDevice, withDefaultDevice } = require('./audioDevices')
 const { loadAudioEndpoint } = require('./audioEndpoint')
 const { skippedWhileStillRunning } = require('../skippedWhileStillRunning')
@@ -72,14 +72,28 @@ function applyVolumeKeyAction(action) {
   return audioEndpoint().stepVolume(action.delta)
 }
 
-async function applyAppCommand(appCommand) {
-  const action = volumeKeyAction(appCommand)
+async function applyVolumeAction(action) {
   if (!action) return
   try {
     publishState(await applyVolumeKeyAction(action))
   } catch (e) {
     console.error('[volume] volume key error:', e.message)
   }
+}
+
+async function applyAppCommand(appCommand) {
+  await applyVolumeAction(volumeKeyAction(appCommand))
+}
+
+function handleKey(keyEvent) {
+  const action = volumeActionForVirtualKey(keyEvent.vkCode)
+  if (!action) return false
+  if (keyEvent.isKeyDown) {
+    setImmediate(() => {
+      applyVolumeAction(action)
+    })
+  }
+  return true
 }
 
 async function setMute(muted) {
@@ -236,6 +250,7 @@ module.exports = {
   },
 
   applyAppCommand,
+  handleKey,
 
   start(broadcast, broadcastToTopbars) {
     broadcastRef = broadcast

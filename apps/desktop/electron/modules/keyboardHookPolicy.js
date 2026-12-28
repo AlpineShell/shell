@@ -8,6 +8,9 @@ const WM_SYSKEYDOWN = 0x0104
 const WM_SYSKEYUP = 0x0105
 const LLKHF_INJECTED = 0x10
 const KEY_STRUCT_BYTES = 12
+const VK_VOLUME_MUTE = 0xAD
+const VK_VOLUME_DOWN = 0xAE
+const VK_VOLUME_UP = 0xAF
 
 const VERDICT_WAIT_MS = 150
 const MAX_VERDICT_SEQ = 0x3FFFFFFF
@@ -42,8 +45,12 @@ function keyEventFromHookStruct(keyMessage, keyStruct) {
   return keyEventFromHookFields(keyMessage, hookFieldsFromStruct(keyStruct))
 }
 
-function keyNeedsVerdict(flags) {
-  return (flags & LLKHF_INJECTED) === 0
+function isVolumeVirtualKey(vkCode) {
+  return vkCode === VK_VOLUME_MUTE || vkCode === VK_VOLUME_DOWN || vkCode === VK_VOLUME_UP
+}
+
+function keyNeedsVerdict(flags, vkCode = 0) {
+  return (flags & LLKHF_INJECTED) === 0 || isVolumeVirtualKey(vkCode)
 }
 
 function nextVerdictSeq(seq) {
@@ -91,6 +98,9 @@ module.exports = {
   WM_SYSKEYUP,
   LLKHF_INJECTED,
   KEY_STRUCT_BYTES,
+  VK_VOLUME_MUTE,
+  VK_VOLUME_DOWN,
+  VK_VOLUME_UP,
   VERDICT_WAIT_MS,
   MAX_VERDICT_SEQ,
   VERDICT_SLOT,
@@ -100,6 +110,7 @@ module.exports = {
   hookFieldsFromStruct,
   keyEventFromHookFields,
   keyEventFromHookStruct,
+  isVolumeVirtualKey,
   keyNeedsVerdict,
   nextVerdictSeq,
   encodeVerdict,

@@ -5,6 +5,7 @@ import SystemMenu from "./systemMenu";
 import { ThemeProvider } from "../themeContext";
 import { RidgeBackdropProvider } from "./ridgeBackdrop";
 import MediaStatus from "./status/mediaStatus";
+import VolumeFeedback from "./status/volumeFeedback";
 import MicrophoneStatus from "./status/microphoneStatus";
 import DesktopSwitcher from "./desktopSwitcher";
 import SystemTray from "./systemTray";
@@ -91,6 +92,7 @@ export default function TopBar() {
     const leftSlot = useMemo(() => renderSlot(layout, "left"), [layout]);
     const centerSlot = useMemo(() => renderSlot(layout, "center"), [layout]);
     const rightSlot = useMemo(() => renderSlot(layout, "right"), [layout]);
+    const mediaVisible = useMemo(() => layout.some((item) => item.id === "media" && item.visible), [layout]);
 
     return (
         <ThemeProvider value={theme}>
@@ -111,6 +113,7 @@ export default function TopBar() {
                         {centerSlot}
                     </div>
                     <div ref={rightCluster} className="flex items-center gap-1 mr-1 relative z-1 self-stretch">
+                        {!mediaVisible && <VolumeFeedback />}
                         {rightSlot}
                     </div>
                 </div>
